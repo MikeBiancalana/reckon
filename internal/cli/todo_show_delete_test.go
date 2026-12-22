@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MikeBiancalana/reckon/internal/config"
+	"github.com/MikeBiancalana/reckon/internal/index"
 	"github.com/MikeBiancalana/reckon/internal/node"
 )
 
@@ -168,6 +170,36 @@ func TestTodoDelete_QuietAndNotFound(t *testing.T) {
 		if _, _, err := runTodo(t, vault, args...); err == nil {
 			t.Errorf("rk todo %v: expected an error, got nil", args)
 		}
+	}
+}
+
+func TestTodoDelete_DurableReconcilesExistingIndex(t *testing.T) {
+	vault, _ := setupQueryVault(t)
+	t.Cleanup(resetCLIFlags)
+	id := node.Mint()
+	writeTestNode(t, vault, "todos/"+id+".md", id, "todo", "Delete and reindex", "state: open")
+	buildIndex(t, vault)
+
+	if _, stderr, err := runTodo(t, vault, "delete", id, "--json"); err != nil {
+		t.Fatalf("rk todo delete: %v\nstderr: %s", err, stderr)
+	}
+	cfg, err := config.LoadWithOverrides(vault, "")
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	ix, err := index.Open(cfg)
+	if err != nil {
+		t.Fatalf("open existing index: %v", err)
+	}
+	defer ix.Close()
+	// Deliberately do not call Reconcile: delete must already have refreshed
+	// the index that existed before the command ran.
+	var count int
+	if err := ix.DB().QueryRow("SELECT COUNT(*) FROM nodes WHERE id = ?", id).Scan(&count); err != nil {
+		t.Fatalf("query index after delete: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("deleted todo still has %d index rows, want 0", count)
 	}
 }
 

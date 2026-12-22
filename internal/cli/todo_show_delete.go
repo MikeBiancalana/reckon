@@ -211,6 +211,11 @@ func runTodoDeleteE(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if !ephemeral {
+		if err := reconcileAfterEdit(nil, cfg); err != nil && !quietFlag {
+			fmt.Fprintf(cmd.ErrOrStderr(), "todo delete: warning: reconcile index after write: %v\n", err)
+		}
+	}
 	if !(mode == output.Pretty && quietFlag) {
 		if err := output.New(cmd.OutOrStdout(), mode).Print(res); err != nil {
 			return fmt.Errorf("todo delete: print result: %w", err)
