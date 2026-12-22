@@ -129,10 +129,8 @@ func TestRootCommandSurface(t *testing.T) {
 	}
 }
 
-// TestNoteSubcommandSurface asserts rk note keeps only its v1 children.
-// Same reasoning as TestRootCommandSurface — assert over noteCmd.Commands()
-// names, not "rk note --help" text, since "notes"/"new"/"list" can appear
-// as substrings of legitimate Short/Long descriptions.
+// TestNoteSubcommandSurface asserts rk note exposes the aligned v1 verbs and
+// retains only the hidden, deprecated create compatibility alias.
 func TestNoteSubcommandSurface(t *testing.T) {
 	var noteCommand *cobra.Command
 	for _, cmd := range RootCmd.Commands() {
@@ -150,14 +148,19 @@ func TestNoteSubcommandSurface(t *testing.T) {
 		names[cmd.Name()] = true
 	}
 
-	survivors := []string{"create", "show", "rename", "index"}
+	survivors := []string{"add", "list", "show", "edit", "delete", "rename", "index"}
 	for _, verb := range survivors {
 		if !names[verb] {
 			t.Errorf("expected note subcommand %q to be registered", verb)
 		}
 	}
+	for _, cmd := range noteCommand.Commands() {
+		if cmd.Name() == "create" && !cmd.Hidden {
+			t.Error("note create compatibility alias is not hidden from help")
+		}
+	}
 
-	dying := []string{"new", "list"}
+	dying := []string{"new"}
 	for _, verb := range dying {
 		if names[verb] {
 			t.Errorf("dying note subcommand %q is still registered", verb)

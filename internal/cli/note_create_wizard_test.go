@@ -1,6 +1,6 @@
-// Tests for `rk note create`'s wizard dispatch: noteCreateWantsTUI's
+// Tests for `rk note add`'s wizard dispatch: noteAddWantsTUI's
 // predicate logic, the wizard-result-map conversion functions
-// (wizardNoteParams, normalizeNoteCreateParams, buildNoteLinkRows), and
+// (wizardNoteParams, normalizeNoteAddParams, buildNoteLinkRows), and
 // convergence between the classic flag-driven path and the wizard path
 // (both must produce the same createNote call / on-disk file).
 package cli
@@ -14,52 +14,52 @@ import (
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Dispatch predicate: noteCreateWantsTUI's flag-set gating.
+// Dispatch predicate: noteAddWantsTUI's flag-set gating.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestNoteCreateWantsTUI_TrueOnBareInteractive: bare invocation on a
+// TestNoteAddWantsTUI_TrueOnBareInteractive: bare invocation on a
 // reported real TTY must route to the wizard.
-func TestNoteCreateWantsTUI_TrueOnBareInteractive(t *testing.T) {
+func TestNoteAddWantsTUI_TrueOnBareInteractive(t *testing.T) {
 	prevInteractive := isInteractive
 	t.Cleanup(func() {
 		isInteractive = prevInteractive
-		resetNoteFlags(noteCreateCmd)
+		resetNoteFlags(noteAddCmd)
 	})
 	isInteractive = func() bool { return true }
 
-	if !noteCreateWantsTUI(noteCreateCmd, nil) {
-		t.Error("noteCreateWantsTUI(bare, TTY) = false, want true")
+	if !noteAddWantsTUI(noteAddCmd, nil) {
+		t.Error("noteAddWantsTUI(bare, TTY) = false, want true")
 	}
 }
 
-// TestNoteCreateWantsTUI_FalseWhenArgsPresent: any positional arg (the
+// TestNoteAddWantsTUI_FalseWhenArgsPresent: any positional arg (the
 // title) routes classic regardless of TTY.
-func TestNoteCreateWantsTUI_FalseWhenArgsPresent(t *testing.T) {
+func TestNoteAddWantsTUI_FalseWhenArgsPresent(t *testing.T) {
 	prevInteractive := isInteractive
 	t.Cleanup(func() { isInteractive = prevInteractive })
 	isInteractive = func() bool { return true }
 
-	if noteCreateWantsTUI(noteCreateCmd, []string{"My Title"}) {
-		t.Error("noteCreateWantsTUI(args present) = true, want false")
+	if noteAddWantsTUI(noteAddCmd, []string{"My Title"}) {
+		t.Error("noteAddWantsTUI(args present) = true, want false")
 	}
 }
 
-// TestNoteCreateWantsTUI_FalseWhenNonInteractive: a reported non-TTY routes
+// TestNoteAddWantsTUI_FalseWhenNonInteractive: a reported non-TTY routes
 // classic even with zero args.
-func TestNoteCreateWantsTUI_FalseWhenNonInteractive(t *testing.T) {
+func TestNoteAddWantsTUI_FalseWhenNonInteractive(t *testing.T) {
 	prevInteractive := isInteractive
 	t.Cleanup(func() { isInteractive = prevInteractive })
 	isInteractive = func() bool { return false }
 
-	if noteCreateWantsTUI(noteCreateCmd, nil) {
-		t.Error("noteCreateWantsTUI(non-interactive) = true, want false")
+	if noteAddWantsTUI(noteAddCmd, nil) {
+		t.Error("noteAddWantsTUI(non-interactive) = true, want false")
 	}
 }
 
-// TestNoteCreateWantsTUI_FalseWhenInputFlagChanged: each note-create input
+// TestNoteAddWantsTUI_FalseWhenInputFlagChanged: each note-add input
 // flag, individually Changed, routes classic even on a reported TTY with
 // zero args.
-func TestNoteCreateWantsTUI_FalseWhenInputFlagChanged(t *testing.T) {
+func TestNoteAddWantsTUI_FalseWhenInputFlagChanged(t *testing.T) {
 	prevInteractive := isInteractive
 	t.Cleanup(func() { isInteractive = prevInteractive })
 	isInteractive = func() bool { return true }
@@ -77,10 +77,10 @@ func TestNoteCreateWantsTUI_FalseWhenInputFlagChanged(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Cleanup(func() { resetNoteFlags(noteCreateCmd) })
-			mustSetFlag(t, noteCreateCmd, tc.name, tc.value)
-			if noteCreateWantsTUI(noteCreateCmd, nil) {
-				t.Errorf("noteCreateWantsTUI = true with --%s Changed, want false", tc.name)
+			t.Cleanup(func() { resetNoteFlags(noteAddCmd) })
+			mustSetFlag(t, noteAddCmd, tc.name, tc.value)
+			if noteAddWantsTUI(noteAddCmd, nil) {
+				t.Errorf("noteAddWantsTUI = true with --%s Changed, want false", tc.name)
 			}
 		})
 	}
@@ -90,12 +90,12 @@ func TestNoteCreateWantsTUI_FalseWhenInputFlagChanged(t *testing.T) {
 // CLI dispatch integration, at the RootCmd.Execute level.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestNoteCreate_BareNonInteractive_NewEmptyTitleErrorNotYetReachable: bare
+// TestNoteAdd_BareNonInteractive_NewEmptyTitleErrorNotYetReachable: bare
 // invocation on a non-TTY must hit a new, non-interactivity-flavored
-// "note create: title must not be empty" guard -- distinct from cobra's own
+// "note add: title must not be empty" guard -- distinct from cobra's own
 // generic arg-count message, since Args is loosened to cobra.ArbitraryArgs
 // specifically so this runtime guard (not cobra) rejects the empty title.
-func TestNoteCreate_BareNonInteractive_NewEmptyTitleErrorNotYetReachable(t *testing.T) {
+func TestNoteAdd_BareNonInteractive_NewEmptyTitleErrorNotYetReachable(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
@@ -103,9 +103,9 @@ func TestNoteCreate_BareNonInteractive_NewEmptyTitleErrorNotYetReachable(t *test
 	t.Cleanup(func() { isInteractive = prevInteractive })
 	isInteractive = func() bool { return false }
 
-	_, stderr, err := runNote(t, vault, "create")
+	_, stderr, err := runNote(t, vault, "add")
 	if err == nil {
-		t.Fatal("expected an error for bare note create, got nil")
+		t.Fatal("expected an error for bare note add, got nil")
 	}
 	combined := err.Error() + stderr
 	if !strings.Contains(combined, "title must not be empty") {
@@ -113,11 +113,11 @@ func TestNoteCreate_BareNonInteractive_NewEmptyTitleErrorNotYetReachable(t *test
 	}
 }
 
-// TestNoteCreate_TagFlagNoPositionalTitle_Errors: --tag with no positional
+// TestNoteAdd_TagFlagNoPositionalTitle_Errors: --tag with no positional
 // title errors, via the new empty-title runtime guard now that cobra's own
 // MinimumNArgs validator no longer rejects it first. Deliberately does not
 // pin the exact message, since the enforcing mechanism changed.
-func TestNoteCreate_TagFlagNoPositionalTitle_Errors(t *testing.T) {
+func TestNoteAdd_TagFlagNoPositionalTitle_Errors(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
@@ -125,13 +125,13 @@ func TestNoteCreate_TagFlagNoPositionalTitle_Errors(t *testing.T) {
 	t.Cleanup(func() { isInteractive = prevInteractive })
 	isInteractive = func() bool { return true }
 
-	if _, _, err := runNote(t, vault, "create", "--tag", "foo"); err == nil {
+	if _, _, err := runNote(t, vault, "add", "--tag", "foo"); err == nil {
 		t.Fatal("expected an error for --tag with no positional title")
 	}
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Pure conversion: wizardNoteParams, normalizeNoteCreateParams.
+// Pure conversion: wizardNoteParams, normalizeNoteAddParams.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // TestWizardNoteParams_TitleBodyAndLinksTokens: the raw (pre-normalize)
@@ -160,19 +160,19 @@ func TestWizardNoteParams_TitleBodyAndLinksTokens(t *testing.T) {
 	}
 }
 
-// TestNormalizeNoteCreateParams_SlugifiesTypeDefaultsAndBodyNewline: the
-// load-bearing transforms both runNoteCreateE and the wizard path share
+// TestNormalizeNoteAddParams_SlugifiesTypeDefaultsAndBodyNewline: the
+// load-bearing transforms both runNoteAddE and the wizard path share
 // (slugify(title) when Slug unset, Type default "note", body
 // trailing-newline normalization) must be reproduced by this shared helper.
-func TestNormalizeNoteCreateParams_SlugifiesTypeDefaultsAndBodyNewline(t *testing.T) {
-	raw := noteCreateParams{
+func TestNormalizeNoteAddParams_SlugifiesTypeDefaultsAndBodyNewline(t *testing.T) {
+	raw := noteAddParams{
 		Title: "My Title",
 		Body:  "hello",
 	}
 
-	got, err := normalizeNoteCreateParams(raw)
+	got, err := normalizeNoteAddParams(raw)
 	if err != nil {
-		t.Fatalf("normalizeNoteCreateParams: %v", err)
+		t.Fatalf("normalizeNoteAddParams: %v", err)
 	}
 	if got.Slug != "my-title" {
 		t.Errorf("Slug = %q, want %q (slugify(title))", got.Slug, "my-title")
@@ -197,11 +197,11 @@ func TestBuildNoteLinkRows_ReturnsExistingNotesWithSlugProp(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "OAuth Flow Patterns", "--json")
+	out, stderr, err := runNote(t, vault, "add", "OAuth Flow Patterns", "--json")
 	if err != nil {
-		t.Fatalf("seed note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("seed note add: %v\nstderr: %s", err, stderr)
 	}
-	var seedRes noteCreateResult
+	var seedRes noteAddResult
 	mustDecodeJSON(t, out, &seedRes)
 	resetCLIFlags()
 
@@ -226,26 +226,26 @@ func TestBuildNoteLinkRows_ReturnsExistingNotesWithSlugProp(t *testing.T) {
 // Convergence: flag path vs. wizard-conversion-fed createNote.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestNoteCreateWizard_FileConvergence_FlagVsWizard: the classic
+// TestNoteAddWizard_FileConvergence_FlagVsWizard: the classic
 // flag-driven path and the wizard conversion path, given the same logical
 // title/body, must produce byte-identical notes/<slug>.md files modulo the
 // id:/time: lines -- proving the wizard path reuses slugify(title) and the
 // trailing-newline normalization, not raw values. Carries no links.
-func TestNoteCreateWizard_FileConvergence_FlagVsWizard(t *testing.T) {
+func TestNoteAddWizard_FileConvergence_FlagVsWizard(t *testing.T) {
 	// Flag path: real classic RunE, real file.
 	flagVault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
-	out, stderr, err := runNote(t, flagVault, "create", "My Title", "--body", "some body text", "--json")
+	out, stderr, err := runNote(t, flagVault, "add", "My Title", "--body", "some body text", "--json")
 	if err != nil {
-		t.Fatalf("flag-path rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("flag-path rk note add: %v\nstderr: %s", err, stderr)
 	}
-	var flagRes noteCreateResult
+	var flagRes noteAddResult
 	mustDecodeJSON(t, out, &flagRes)
 	flagRaw := mustReadFile(t, filepath.Join(flagVault, flagRes.Path))
 	resetCLIFlags()
 
 	// Wizard path: synthetic result map -> wizardNoteParams ->
-	// normalizeNoteCreateParams -> createNote directly (the same
+	// normalizeNoteAddParams -> createNote directly (the same
 	// converge-point function the classic path calls).
 	results := map[string]any{
 		"title": "My Title",
@@ -253,9 +253,9 @@ func TestNoteCreateWizard_FileConvergence_FlagVsWizard(t *testing.T) {
 		"links": []string{},
 	}
 	raw := wizardNoteParams(results)
-	params, err := normalizeNoteCreateParams(raw)
+	params, err := normalizeNoteAddParams(raw)
 	if err != nil {
-		t.Fatalf("normalizeNoteCreateParams: %v", err)
+		t.Fatalf("normalizeNoteAddParams: %v", err)
 	}
 
 	wizVault, _ := setupQueryVault(t)

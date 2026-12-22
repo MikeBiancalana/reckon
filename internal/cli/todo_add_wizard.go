@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// wantsWizardTUI is the shared shape behind todoAddWantsTUI, noteCreateWantsTUI,
+// wantsWizardTUI is the shared shape behind todoAddWantsTUI, noteAddWantsTUI,
 // and addWantsTUI: a bare invocation wants the wizard only on a real TTY,
 // only with no positional args, and only when none of the verb's own
 // input-affecting flags has been Changed. Each verb's wrapper supplies its
