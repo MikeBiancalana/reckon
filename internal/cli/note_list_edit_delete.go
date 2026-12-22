@@ -157,6 +157,21 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("note edit: --%s must be a single line", name)
 		}
 	}
+	var tags, aliases []string
+	if requested["tag"] {
+		var err error
+		tags, err = cleanNoteListValues(noteTagFlag)
+		if err != nil {
+			return fmt.Errorf("note edit: --tag: %w", err)
+		}
+	}
+	if requested["alias"] {
+		var err error
+		aliases, err = cleanNoteListValues(noteAliasFlag)
+		if err != nil {
+			return fmt.Errorf("note edit: --alias: %w", err)
+		}
+	}
 
 	mode, err := output.ModeFromFlags(jsonFlag, ndjsonFlag)
 	if err != nil {
@@ -196,7 +211,6 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 		res.Changed = append(res.Changed, "stage")
 	}
 	if requested["tag"] {
-		tags := cleanNoteListValues(noteTagFlag)
 		if len(tags) == 0 {
 			err = n.RemoveField("tags")
 		} else {
@@ -208,7 +222,7 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 		res.Changed = append(res.Changed, "tags")
 	}
 	if requested["alias"] {
-		if err := n.SetAliases(cleanNoteListValues(noteAliasFlag)); err != nil {
+		if err := n.SetAliases(aliases); err != nil {
 			return fmt.Errorf("note edit: --alias: %w", err)
 		}
 		res.Changed = append(res.Changed, "aliases")
@@ -265,21 +279,30 @@ func setOrClearNoteField(n *node.Node, key, value string) error {
 	return n.UpsertField(key, value)
 }
 
-func cleanNoteListValues(values []string) []string {
+func cleanNoteListValues(values []string) ([]string, error) {
 	cleaned := make([]string, 0, len(values))
 	seen := map[string]bool{}
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" || seen[value] {
+	for _, raw := range values {
+		if strings.ContainsAny(raw, "\r\n") {
+			return nil, fmt.Errorf("value %q must be a single line", raw)
+		}
+		value := strings.TrimSpace(raw)
+		if value == "" {
 			continue
 		}
-		if strings.ContainsAny(value, "\r\n") {
+		// The node format uses simple flow lists without YAML unquoting. Reject
+		// delimiters rather than silently dropping values or writing a list that
+		// reads back with different identities.
+		if strings.ContainsAny(value, ",[]{}\\\"'") {
+			return nil, fmt.Errorf("value %q contains unsupported flow-list delimiters (comma, brackets, braces, quotes, or backslash)", value)
+		}
+		if seen[value] {
 			continue
 		}
 		seen[value] = true
 		cleaned = append(cleaned, value)
 	}
-	return cleaned
+	return cleaned, nil
 }
 
 // replaceNoteBody replaces only the body suffix, leaving the authoritative
