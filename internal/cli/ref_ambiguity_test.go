@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -138,5 +139,65 @@ func TestNoteShow_ResolvesFilenameSlugWithoutAlias(t *testing.T) {
 	mustDecodeJSON(t, out, &res)
 	if res.ID != id || res.Path != "notes/plain-slug.md" || res.Title != "Plain Slug" {
 		t.Errorf("show result = %+v", res)
+	}
+}
+
+func TestNoteResolver_AmbiguityIncludesBrokenAndCRLFStemCandidates(t *testing.T) {
+	for _, kind := range []string{"crlf", "malformed", "unreadable"} {
+		t.Run(kind, func(t *testing.T) {
+			vault, _ := setupQueryVault(t)
+			sharedPath := filepath.Join(vault, "notes", "shared.md")
+			switch kind {
+			case "crlf":
+				mustWriteFile(t, sharedPath, "---\r\nid: "+node.Mint()+"\r\ntype: note\r\ntitle: Shared\r\n---\r\nBody\r\n")
+			case "malformed":
+				mustWriteFile(t, sharedPath, "<<<<<<< conflict\n")
+			case "unreadable":
+				mustMkdirAll(t, filepath.Dir(sharedPath))
+				if err := os.Symlink(filepath.Join(vault, "missing.md"), sharedPath); err != nil {
+					t.Fatalf("create broken symlink: %v", err)
+				}
+			}
+			writeTestNode(t, vault, "notes/other.md", node.Mint(), "note", "Other", "title: Other", "aliases: [shared]")
+
+			n, _, err := findNoteByRefOrAlias(filepath.Join(vault, "notes"), "shared")
+			if err == nil || n != nil {
+				t.Fatalf("broken slug candidate was ignored: n=%v err=%v", n, err)
+			}
+			for _, want := range []string{"ambiguous", "notes/shared.md", "notes/other.md"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error missing %q: %v", want, err)
+				}
+			}
+		})
+	}
+}
+
+func TestTodoResolver_AmbiguityIncludesBrokenStemCandidates(t *testing.T) {
+	for _, kind := range []string{"malformed", "unreadable"} {
+		t.Run(kind, func(t *testing.T) {
+			vault, _ := setupQueryVault(t)
+			sharedPath := filepath.Join(vault, "todos", "shared.md")
+			switch kind {
+			case "malformed":
+				mustWriteFile(t, sharedPath, "<<<<<<< conflict\n")
+			case "unreadable":
+				mustMkdirAll(t, filepath.Dir(sharedPath))
+				if err := os.Symlink(filepath.Join(vault, "missing.md"), sharedPath); err != nil {
+					t.Fatalf("create broken symlink: %v", err)
+				}
+			}
+			writeTestNode(t, vault, "todos/other.md", node.Mint(), "todo", "Other", "state: open", "aliases: [shared]")
+
+			n, _, err := resolveDurableTodoRef("todo delete", vault, "shared")
+			if err == nil || n != nil {
+				t.Fatalf("broken stem candidate was ignored: n=%v err=%v", n, err)
+			}
+			for _, want := range []string{"ambiguous", "todos/shared.md", "todos/other.md"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error missing %q: %v", want, err)
+				}
+			}
+		})
 	}
 }

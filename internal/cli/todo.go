@@ -945,10 +945,10 @@ func loadDurableTodoAt(verb, path string) (*node.Node, string, error) {
 }
 
 // findDurableTodoByRefOrAlias gathers every durable todo whose ULID, alias,
-// or supported simple file stem matches ref. It never chooses between
-// duplicate identities: multiple candidate paths produce an ambiguity error.
-// Unparsable files are skipped; a matching CRLF file is refused after all
-// candidates have been checked for ambiguity.
+// or supported simple file stem matches ref. File-stem candidates are collected
+// before reading or parsing so broken files cannot be ignored in favor of a
+// different match. Multiple candidates produce an ambiguity error; a sole
+// candidate's read/parse/CRLF failure is then returned without a mutation.
 func findDurableTodoByRefOrAlias(verb, todosDir, ref string) (*node.Node, string, error) {
 	if ref == "" {
 		return nil, "", nil
@@ -960,22 +960,34 @@ func findDurableTodoByRefOrAlias(verb, todosDir, ref string) (*node.Node, string
 	type candidate struct {
 		n    *node.Node
 		path string
+		err  error
 		crlf bool
 	}
 	var candidates []candidate
 	simpleFileStem := ref != "." && ref != ".." && !strings.ContainsRune(ref, filepath.Separator)
 	for _, path := range matches {
-		raw, err := os.ReadFile(path)
-		if err != nil {
+		base := strings.TrimSuffix(filepath.Base(path), ".md")
+		baseMatch := simpleFileStem && base == ref
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("read %s: %w", path, readErr)})
+			}
 			continue
 		}
 		crlf := bytes.Contains(raw, []byte("\r\n"))
-		n, err := node.Parse(raw)
-		if err != nil || n.Type != "todo" {
+		n, parseErr := node.Parse(raw)
+		if parseErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("parse %s: %w", path, parseErr), crlf: crlf})
+			}
 			continue
 		}
-		base := strings.TrimSuffix(filepath.Base(path), ".md")
-		if (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref) || (simpleFileStem && base == ref) {
+		if n.Type != "todo" {
+			continue
+		}
+		identityMatch := (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref)
+		if baseMatch || identityMatch {
 			candidates = append(candidates, candidate{n: n, path: path, crlf: crlf})
 		}
 	}
@@ -987,10 +999,14 @@ func findDurableTodoByRefOrAlias(verb, todosDir, ref string) (*node.Node, string
 		return nil, "", fmt.Errorf("%s: ambiguous ref %q matches multiple todos: %s", verb, ref, strings.Join(paths, ", "))
 	}
 	if len(candidates) == 1 {
-		if candidates[0].crlf {
-			return nil, "", fmt.Errorf("%s: CRLF line endings are not supported (reckon-vj55): %s", verb, candidates[0].path)
+		match := candidates[0]
+		if match.err != nil {
+			return nil, "", fmt.Errorf("%s: %w", verb, match.err)
 		}
-		return candidates[0].n, candidates[0].path, nil
+		if match.crlf {
+			return nil, "", fmt.Errorf("%s: CRLF line endings are not supported (reckon-vj55): %s", verb, match.path)
+		}
+		return match.n, match.path, nil
 	}
 	return nil, "", nil
 }

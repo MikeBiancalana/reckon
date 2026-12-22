@@ -755,9 +755,10 @@ func runNoteRenameE(cmd *cobra.Command, args []string) error {
 }
 
 // findNoteByRefOrAlias gathers every note whose ULID, filename slug, or alias
-// matches ref. Multiple distinct candidate paths produce an ambiguity error;
-// the caller never receives an arbitrary first match. Generated index.md files
-// and unparsable/CRLF files are skipped.
+// matches ref. Filename-slug candidates are collected before reading or parsing
+// so a broken file cannot be ignored in favor of another match. Multiple
+// distinct candidate paths produce an ambiguity error. Readable CRLF files
+// participate in ambiguity checks and are refused if they are the sole match.
 func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 	// An empty ref would equal an id-less note's ULID or the base of notes/.md.
 	if ref == "" {
@@ -770,20 +771,31 @@ func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 	type candidate struct {
 		n    *node.Node
 		path string
+		err  error
+		crlf bool
 	}
 	var candidates []candidate
 	for _, path := range files {
-		raw, err := os.ReadFile(path)
-		if err != nil || bytes.Contains(raw, []byte("\r\n")) {
-			continue
-		}
-		n, err := node.Parse(raw)
-		if err != nil {
-			continue
-		}
 		base := strings.TrimSuffix(filepath.Base(path), ".md")
-		if (n.ULID != "" && n.ULID == ref) || base == ref || containsString(n.Aliases, ref) {
-			candidates = append(candidates, candidate{n: n, path: path})
+		baseMatch := base == ref
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("read %s: %w", path, readErr)})
+			}
+			continue
+		}
+		crlf := bytes.Contains(raw, []byte("\r\n"))
+		n, parseErr := node.Parse(raw)
+		if parseErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("parse %s: %w", path, parseErr), crlf: crlf})
+			}
+			continue
+		}
+		identityMatch := (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref)
+		if baseMatch || identityMatch {
+			candidates = append(candidates, candidate{n: n, path: path, crlf: crlf})
 		}
 	}
 	if len(candidates) > 1 {
@@ -794,7 +806,14 @@ func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 		return nil, "", fmt.Errorf("ambiguous ref %q matches multiple notes: %s", ref, strings.Join(paths, ", "))
 	}
 	if len(candidates) == 1 {
-		return candidates[0].n, candidates[0].path, nil
+		match := candidates[0]
+		if match.err != nil {
+			return nil, "", match.err
+		}
+		if match.crlf {
+			return nil, "", fmt.Errorf("CRLF line endings are not supported (reckon-vj55): %s", match.path)
+		}
+		return match.n, match.path, nil
 	}
 	return nil, "", nil
 }
