@@ -27,7 +27,6 @@ import (
 // ─────────────────────────────────────────────────────────────────────────────
 
 var (
-	noteTitleFlag       string
 	noteDescriptionFlag string
 	noteStageFlag       string
 	noteTagFlag         []string
@@ -43,7 +42,6 @@ var (
 // the pflag Changed state on whichever of these flags are registered on cmd
 // (add/list/show/edit/delete/rename/index each register a different subset).
 func resetNoteFlags(cmd *cobra.Command) {
-	noteTitleFlag = ""
 	noteDescriptionFlag = ""
 	noteStageFlag = ""
 	noteTagFlag = nil
@@ -54,9 +52,7 @@ func resetNoteFlags(cmd *cobra.Command) {
 	noteTypeFlag = ""
 	noteAuthorFlag = ""
 	for _, name := range []string{"title", "description", "stage", "tag", "alias", "slug", "dir", "body", "type", "author"} {
-		if fl := cmd.Flags().Lookup(name); fl != nil {
-			fl.Changed = false
-		}
+		resetCommandFlag(cmd, name)
 	}
 }
 
@@ -158,14 +154,14 @@ func registerNoteAddFlags(cmd *cobra.Command) {
 
 func registerNoteEditFlags(cmd *cobra.Command) {
 	flags := cmd.Flags()
-	flags.StringVar(&noteTitleFlag, "title", "", "Replace the title property (does not rename the file)")
-	flags.StringVar(&noteDescriptionFlag, "description", "", "Replace the description; empty clears it")
-	flags.StringVar(&noteStageFlag, "stage", "", "Replace the stage; empty clears it")
-	flags.StringArrayVar(&noteTagFlag, "tag", nil, "Replace tags (repeatable); empty clears them")
-	flags.StringArrayVar(&noteAliasFlag, "alias", nil, "Replace aliases (repeatable)")
-	flags.StringVar(&noteBodyFlag, "body", "", "Replace the body; empty clears it")
-	flags.StringVar(&noteTypeFlag, "type", "", "Replace the node type")
-	flags.StringVar(&noteAuthorFlag, "author", "", "Replace the author")
+	flags.String("title", "", "Replace the title property (does not rename the file)")
+	flags.String("description", "", "Replace the description; empty clears it")
+	flags.String("stage", "", "Replace the stage; empty clears it")
+	flags.StringArray("tag", nil, "Replace tags (repeatable); empty clears them")
+	flags.StringArray("alias", nil, "Replace aliases (repeatable)")
+	flags.String("body", "", "Replace the body; empty clears it")
+	flags.String("type", "", "Replace the node type")
+	flags.String("author", "", "Replace the author")
 }
 
 // newNoteCreateAlias retains the old spelling for one deprecation cycle while

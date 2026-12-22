@@ -56,6 +56,18 @@ func runChecklistEditE(cmd *cobra.Command, args []string) error {
 	defer resetChecklistFlags(cmd)
 
 	flags := cmd.Flags()
+	nameFlag, err := flags.GetString("name")
+	if err != nil {
+		return fmt.Errorf("checklist edit: read --name: %w", err)
+	}
+	itemFlag, err := flags.GetStringArray("item")
+	if err != nil {
+		return fmt.Errorf("checklist edit: read --item: %w", err)
+	}
+	itemsFileFlag, err := flags.GetString("items-file")
+	if err != nil {
+		return fmt.Errorf("checklist edit: read --items-file: %w", err)
+	}
 	rename := flags.Changed("name")
 	replaceByFlag := flags.Changed("item")
 	replaceByFile := flags.Changed("items-file")
@@ -68,7 +80,7 @@ func runChecklistEditE(cmd *cobra.Command, args []string) error {
 
 	var newName *string
 	if rename {
-		name := strings.TrimSpace(checklistNameFlag)
+		name := strings.TrimSpace(nameFlag)
 		if name == "" {
 			return fmt.Errorf("checklist edit: --name must not be empty")
 		}
@@ -77,13 +89,13 @@ func runChecklistEditE(cmd *cobra.Command, args []string) error {
 	var items []string
 	if replaceByFlag || replaceByFile {
 		if replaceByFile {
-			parsed, err := parseChecklistItemsFile(checklistItemsFileFlag)
+			parsed, err := parseChecklistItemsFile(itemsFileFlag)
 			if err != nil {
 				return fmt.Errorf("checklist edit: %w", err)
 			}
 			items = parsed
 		} else {
-			items = append([]string{}, checklistItemFlag...)
+			items = append([]string{}, itemFlag...)
 		}
 		if len(items) == 0 {
 			return fmt.Errorf("checklist edit: at least one item required")

@@ -15,8 +15,8 @@ import (
 )
 
 // todoShowResult is the full structured representation of one durable or
-// ephemeral todo. Props retains extension fields that do not have dedicated
-// result columns.
+// ephemeral todo. Props copies all frontmatter props, including fields that
+// also have dedicated result columns and extension fields without them.
 type todoShowResult struct {
 	Kind      string            `json:"kind"`
 	Ref       string            `json:"ref"`
@@ -103,7 +103,10 @@ func runTodoShowE(cmd *cobra.Command, args []string) error {
 	defer resetTodoFlags(cmd)
 
 	ref := args[0]
-	ephemeral := todoRefEphemeralFlag
+	ephemeral, err := cmd.Flags().GetBool("ephemeral")
+	if err != nil {
+		return fmt.Errorf("todo show: read --ephemeral: %w", err)
+	}
 	mode, err := output.ModeFromFlags(jsonFlag, ndjsonFlag)
 	if err != nil {
 		return fmt.Errorf("todo show: %w", err)
@@ -186,7 +189,10 @@ func runTodoDeleteE(cmd *cobra.Command, args []string) error {
 	defer resetTodoFlags(cmd)
 
 	ref := args[0]
-	ephemeral := todoRefEphemeralFlag
+	ephemeral, err := cmd.Flags().GetBool("ephemeral")
+	if err != nil {
+		return fmt.Errorf("todo delete: read --ephemeral: %w", err)
+	}
 	mode, err := output.ModeFromFlags(jsonFlag, ndjsonFlag)
 	if err != nil {
 		return fmt.Errorf("todo delete: %w", err)

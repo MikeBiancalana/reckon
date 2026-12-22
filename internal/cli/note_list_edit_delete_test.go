@@ -136,6 +136,9 @@ func TestNoteEdit_FieldsBodyAndBytePreservation(t *testing.T) {
 	if res.Path != "notes/old-slug.md" || res.Title != "New Title" || res.Stage != "evergreen" || res.Body != "New body\n\nDetails\n" {
 		t.Errorf("result = %+v", res)
 	}
+	if res.Tags != "[new-one, new-two]" || res.Author != "alice" {
+		t.Errorf("result tags/author = %q/%q, want [new-one, new-two]/alice", res.Tags, res.Author)
+	}
 
 	raw := mustReadFile(t, path)
 	n, err := node.Parse([]byte(raw))

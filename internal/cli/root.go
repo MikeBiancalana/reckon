@@ -7,6 +7,7 @@ import (
 
 	"github.com/MikeBiancalana/reckon/internal/logger"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // Exit codes follow standard UNIX conventions:
@@ -130,6 +131,24 @@ func getEffectiveDate() (string, error) {
 		return dateFlag, nil
 	}
 	return time.Now().Format("2006-01-02"), nil
+}
+
+// resetCommandFlag restores one command flag's default value and clears its
+// Changed state. Slice flags need Replace rather than Set: their DefValue is a
+// display form such as "[]", not an input value that should become an item.
+// Defaults are registered by this package and slice replacement is in-memory,
+// so reset has no meaningful error path.
+func resetCommandFlag(cmd *cobra.Command, name string) {
+	flag := cmd.Flags().Lookup(name)
+	if flag == nil {
+		return
+	}
+	if slice, ok := flag.Value.(pflag.SliceValue); ok {
+		_ = slice.Replace(nil)
+	} else {
+		_ = cmd.Flags().Set(name, flag.DefValue)
+	}
+	flag.Changed = false
 }
 
 // Execute runs the root command with git-style external dispatch.

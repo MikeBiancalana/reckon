@@ -51,7 +51,6 @@ var (
 	todoListDurableFlag   bool
 	todoListEphemeralFlag bool
 	todoDoneEphemeralFlag bool
-	todoRefEphemeralFlag  bool
 	todoPriorityFlag      string
 	todoNoDeadlineFlag    bool
 	todoNoScheduledFlag   bool
@@ -77,16 +76,13 @@ func resetTodoFlags(cmd *cobra.Command) {
 	todoListDurableFlag = false
 	todoListEphemeralFlag = false
 	todoDoneEphemeralFlag = false
-	todoRefEphemeralFlag = false
 	todoPriorityFlag = ""
 	todoNoDeadlineFlag = false
 	todoNoScheduledFlag = false
 	todoNoPriorityFlag = false
 	todoNoDependsFlag = false
 	for _, name := range []string{"ephemeral", "scheduled", "deadline", "depends", "repeat", "author", "message", "edit", "all", "state", "durable", "priority", "no-deadline", "no-scheduled", "no-priority", "no-depends"} {
-		if fl := cmd.Flags().Lookup(name); fl != nil {
-			fl.Changed = false
-		}
+		resetCommandFlag(cmd, name)
 	}
 }
 
@@ -119,7 +115,7 @@ var todoListCmd = &cobra.Command{
 
 var todoShowCmd = &cobra.Command{
 	Use:          "show <ref>",
-	Short:        "Show one todo's full details (durable ref/alias, or --ephemeral <index>)",
+	Short:        "Show one todo's full details (durable ref/alias, or --ephemeral <ordinal>)",
 	SilenceUsage: true,
 	Args:         cobra.ExactArgs(1),
 	RunE:         runTodoShowE,
@@ -127,7 +123,7 @@ var todoShowCmd = &cobra.Command{
 
 var todoDeleteCmd = &cobra.Command{
 	Use:          "delete <ref>",
-	Short:        "Delete a todo (durable ref/alias, or --ephemeral <index>)",
+	Short:        "Delete a todo (durable ref/alias, or --ephemeral <ordinal>)",
 	SilenceUsage: true,
 	Args:         cobra.ExactArgs(1),
 	RunE:         runTodoDeleteE,
@@ -135,7 +131,7 @@ var todoDeleteCmd = &cobra.Command{
 
 var todoDoneCmd = &cobra.Command{
 	Use:          "done <ref>",
-	Short:        "Mark a todo done (durable ref/alias, or --ephemeral <index>)",
+	Short:        "Mark a todo done (durable ref/alias, or --ephemeral <ordinal>)",
 	SilenceUsage: true,
 	Args:         cobra.ExactArgs(1),
 	RunE:         runTodoDoneE,
@@ -169,14 +165,14 @@ func init() {
 	lf.BoolVar(&todoListEphemeralFlag, "ephemeral", false, "Show only ephemeral todos")
 
 	sf := todoShowCmd.Flags()
-	sf.BoolVar(&todoRefEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based line index")
+	sf.Bool("ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based checkbox ordinal")
 
 	df := todoDoneCmd.Flags()
-	df.BoolVar(&todoDoneEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based line index")
+	df.BoolVar(&todoDoneEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based checkbox ordinal")
 	df.StringVar(&todoAuthorFlag, "author", "", "Author to record on a recurring rule's did:: audit entry (default: $RECKON_AUTHOR, $USER, or \"local\")")
 
 	deletef := todoDeleteCmd.Flags()
-	deletef.BoolVar(&todoRefEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based line index")
+	deletef.Bool("ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based checkbox ordinal")
 
 	ef := todoEditCmd.Flags()
 	ef.StringVar(&todoDeadlineFlag, "deadline", "", "Set the deadline (YYYY-MM-DD)")

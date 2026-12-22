@@ -110,6 +110,8 @@ type noteEditResult struct {
 	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Stage       string   `json:"stage,omitempty"`
+	Tags        string   `json:"tags,omitempty"`
+	Author      string   `json:"author,omitempty"`
 	Aliases     []string `json:"aliases,omitempty"`
 	Body        string   `json:"body"`
 	Changed     []string `json:"changed,omitempty"`
@@ -136,38 +138,61 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 		!requested["type"] && !requested["author"] {
 		return fmt.Errorf("note edit: nothing to change (give --title/--description/--stage/--tag/--alias/--body/--type/--author)")
 	}
-	if requested["title"] && strings.TrimSpace(noteTitleFlag) == "" {
+	stringValues := make(map[string]string, 6)
+	for _, name := range []string{"title", "description", "stage", "body", "type", "author"} {
+		value, err := flags.GetString(name)
+		if err != nil {
+			return fmt.Errorf("note edit: read --%s: %w", name, err)
+		}
+		stringValues[name] = value
+	}
+	rawTags, err := flags.GetStringArray("tag")
+	if err != nil {
+		return fmt.Errorf("note edit: read --tag: %w", err)
+	}
+	rawAliases, err := flags.GetStringArray("alias")
+	if err != nil {
+		return fmt.Errorf("note edit: read --alias: %w", err)
+	}
+	if requested["title"] && strings.TrimSpace(stringValues["title"]) == "" {
 		return fmt.Errorf("note edit: --title must not be empty")
 	}
-	if requested["type"] && strings.TrimSpace(noteTypeFlag) == "" {
+	if requested["type"] && strings.TrimSpace(stringValues["type"]) == "" {
 		return fmt.Errorf("note edit: --type must not be empty")
 	}
-	stage := strings.TrimSpace(noteStageFlag)
+	stage := strings.TrimSpace(stringValues["stage"])
 	if requested["stage"] && stage != "" {
 		if err := validateStage(stage); err != nil {
 			return fmt.Errorf("note edit: %w", err)
 		}
 	}
-	for name, value := range map[string]string{
-		"title": noteTitleFlag, "description": noteDescriptionFlag,
-		"stage": noteStageFlag, "body": noteBodyFlag,
-		"type": noteTypeFlag, "author": noteAuthorFlag,
+	for _, field := range []struct {
+		name         string
+		value        string
+		allowNewline bool
+	}{
+		{name: "title", value: stringValues["title"]},
+		{name: "description", value: stringValues["description"]},
+		{name: "stage", value: stringValues["stage"]},
+		{name: "body", value: stringValues["body"], allowNewline: true},
+		{name: "type", value: stringValues["type"]},
+		{name: "author", value: stringValues["author"]},
 	} {
-		if requested[name] && strings.ContainsAny(value, "\r\n") && name != "body" {
-			return fmt.Errorf("note edit: --%s must be a single line", name)
+		if requested[field.name] && !field.allowNewline && strings.ContainsAny(field.value, "\r\n") {
+			return fmt.Errorf("note edit: --%s must be a single line", field.name)
 		}
 	}
 	var tags, aliases []string
 	if requested["tag"] {
 		var err error
-		tags, err = cleanNoteListValues(noteTagFlag)
+		tags, err = cleanNoteListValues(rawTags)
 		if err != nil {
 			return fmt.Errorf("note edit: --tag: %w", err)
 		}
 	}
 	if requested["alias"] {
 		var err error
-		aliases, err = cleanNoteListValues(noteAliasFlag)
+		aliases, err = cleanNoteListValues(rawAliases)
 		if err != nil {
 			return fmt.Errorf("note edit: --alias: %w", err)
 		}
@@ -193,13 +218,13 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 	res := noteEditResult{ID: n.ULID, Ref: ref, Path: relTodoPath(cfg.VaultDir, path)}
 
 	if requested["title"] {
-		if err := n.UpsertField("title", strings.TrimSpace(noteTitleFlag)); err != nil {
+		if err := n.UpsertField("title", strings.TrimSpace(stringValues["title"])); err != nil {
 			return fmt.Errorf("note edit: --title: %w", err)
 		}
 		res.Changed = append(res.Changed, "title")
 	}
 	if requested["description"] {
-		if err := setOrClearNoteField(n, "description", strings.TrimSpace(noteDescriptionFlag)); err != nil {
+		if err := setOrClearNoteField(n, "description", strings.TrimSpace(stringValues["description"])); err != nil {
 			return fmt.Errorf("note edit: --description: %w", err)
 		}
 		res.Changed = append(res.Changed, "description")
@@ -228,7 +253,7 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 		res.Changed = append(res.Changed, "aliases")
 	}
 	if requested["body"] {
-		body := noteBodyFlag
+		body := stringValues["body"]
 		if body != "" && !strings.HasSuffix(body, "\n") {
 			body += "\n"
 		}
@@ -238,13 +263,13 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 		res.Changed = append(res.Changed, "body")
 	}
 	if requested["type"] {
-		if err := n.UpsertField("type", strings.TrimSpace(noteTypeFlag)); err != nil {
+		if err := n.UpsertField("type", strings.TrimSpace(stringValues["type"])); err != nil {
 			return fmt.Errorf("note edit: --type: %w", err)
 		}
 		res.Changed = append(res.Changed, "type")
 	}
 	if requested["author"] {
-		if err := setOrClearNoteField(n, "author", strings.TrimSpace(noteAuthorFlag)); err != nil {
+		if err := setOrClearNoteField(n, "author", strings.TrimSpace(stringValues["author"])); err != nil {
 			return fmt.Errorf("note edit: --author: %w", err)
 		}
 		res.Changed = append(res.Changed, "author")
@@ -254,6 +279,8 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 	res.Title = n.Props["title"]
 	res.Description = n.Props["description"]
 	res.Stage = n.Props["stage"]
+	res.Tags = n.Props["tags"]
+	res.Author = n.Author
 	res.Aliases = append([]string(nil), n.Aliases...)
 	res.Body = n.Body
 	if !bytes.Equal(original, n.Serialize()) {

@@ -20,7 +20,6 @@ import (
 // ─────────────────────────────────────────────────────────────────────────────
 
 var (
-	checklistNameFlag      string
 	checklistItemFlag      []string
 	checklistItemsFileFlag string
 	checklistAllFlag       bool
@@ -31,14 +30,11 @@ var (
 // on cmd (add/list/edit each register a different subset). Mirrors todo.go's
 // resetTodoFlags.
 func resetChecklistFlags(cmd *cobra.Command) {
-	checklistNameFlag = ""
 	checklistItemFlag = nil
 	checklistItemsFileFlag = ""
 	checklistAllFlag = false
 	for _, name := range []string{"name", "item", "items-file", "all"} {
-		if fl := cmd.Flags().Lookup(name); fl != nil {
-			fl.Changed = false
-		}
+		resetCommandFlag(cmd, name)
 	}
 }
 
@@ -147,9 +143,9 @@ func registerChecklistAddFlags(cmd *cobra.Command) {
 
 func registerChecklistEditFlags(cmd *cobra.Command) {
 	flags := cmd.Flags()
-	flags.StringVar(&checklistNameFlag, "name", "", "Rename the template")
-	flags.StringArrayVar(&checklistItemFlag, "item", nil, "Replace all items (repeatable)")
-	flags.StringVar(&checklistItemsFileFlag, "items-file", "", "Replace all items from a file with one item per line")
+	flags.String("name", "", "Rename the template")
+	flags.StringArray("item", nil, "Replace all items (repeatable)")
+	flags.String("items-file", "", "Replace all items from a file with one item per line")
 }
 
 // newChecklistCreateAlias keeps the old spelling as a hidden compatibility
