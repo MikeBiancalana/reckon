@@ -12,26 +12,26 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// noteCreateWantsTUI reports whether a bare `rk note create` invocation
+// noteAddWantsTUI reports whether a bare `rk note add` invocation
 // should open the interactive wizard instead of the classic flag-driven
 // path. See wantsWizardTUI (todo_add_wizard.go) for the shared shape and
-// the --no-input rationale; the flags below are note-create's own input
+// the --no-input rationale; the flags below are note-add's own input
 // flags (--slug/--type/--author/--stage/--description/--dir/--tag/--alias/
 // --body).
-func noteCreateWantsTUI(cmd *cobra.Command, args []string) bool {
+func noteAddWantsTUI(cmd *cobra.Command, args []string) bool {
 	return wantsWizardTUI(cmd, args, []string{"slug", "type", "author", "stage", "description", "dir", "tag", "alias", "body"})
 }
 
-// runNoteCreateWizard drives the note-create wizard (title -> body ->
+// runNoteAddWizard drives the note-add wizard (title -> body ->
 // links [MultiNotePicker over existing notes]) and, on completion, converts
-// the result through wizardNoteParams -> normalizeNoteCreateParams -> the
+// the result through wizardNoteParams -> normalizeNoteAddParams -> the
 // same createNote the classic flag path calls. The links row source is
 // queried before the wizard opens (mirrors runTodoAddWizard/buildDependsRows)
 // so an index failure surfaces as a normal RunE error, not mid-flow.
-func runNoteCreateWizard(cmd *cobra.Command) error {
+func runNoteAddWizard(cmd *cobra.Command) error {
 	cfg, err := config.LoadWithOverrides(vaultFlag, "")
 	if err != nil {
-		return fmt.Errorf("note create: load config: %w", err)
+		return fmt.Errorf("note add: load config: %w", err)
 	}
 
 	linkRows, err := buildNoteLinkRows(cfg)
@@ -59,20 +59,20 @@ func runNoteCreateWizard(cmd *cobra.Command) error {
 
 	results, ok, err := w.Run()
 	if err != nil {
-		return fmt.Errorf("note create: %w", err)
+		return fmt.Errorf("note add: %w", err)
 	}
 	if !ok {
 		return nil
 	}
 
-	params, err := normalizeNoteCreateParams(wizardNoteParams(results))
+	params, err := normalizeNoteAddParams(wizardNoteParams(results))
 	if err != nil {
 		return err
 	}
 
 	mode, err := output.ModeFromFlags(jsonFlag, ndjsonFlag)
 	if err != nil {
-		return fmt.Errorf("note create: %w", err)
+		return fmt.Errorf("note add: %w", err)
 	}
 
 	notesDir := filepath.Join(cfg.VaultDir, "notes")
@@ -89,12 +89,12 @@ func runNoteCreateWizard(cmd *cobra.Command) error {
 	return nil
 }
 
-// wizardNoteParams converts a completed note-create Wizard's shared result
-// map into a raw noteCreateParams (Title/Body/Author only -- Slug/Type/
-// Stage/etc are still unset; normalizeNoteCreateParams fills those in):
+// wizardNoteParams converts a completed note-add Wizard's shared result
+// map into a raw noteAddParams (Title/Body/Author only -- Slug/Type/
+// Stage/etc are still unset; normalizeNoteAddParams fills those in):
 // Body is results["body"].(string) with one "[[slug]]" paragraph appended
 // per results["links"].([]string) entry; Title is results["title"].(string).
-func wizardNoteParams(results map[string]any) noteCreateParams {
+func wizardNoteParams(results map[string]any) noteAddParams {
 	title, _ := results["title"].(string)
 	body, _ := results["body"].(string)
 	links, _ := results["links"].([]string)
@@ -106,7 +106,7 @@ func wizardNoteParams(results map[string]any) noteCreateParams {
 		body += "[[" + slug + "]]"
 	}
 
-	return noteCreateParams{
+	return noteAddParams{
 		Title:  title,
 		Body:   body,
 		Author: resolveAuthor(""),
@@ -121,18 +121,18 @@ func wizardNoteParams(results map[string]any) noteCreateParams {
 func buildNoteLinkRows(cfg *config.Config) ([]components.IndexRow, error) {
 	ix, err := index.Open(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("note create: open index: %w", err)
+		return nil, fmt.Errorf("note add: open index: %w", err)
 	}
 	defer ix.Close()
 
 	if _, err := ix.Reconcile(); err != nil {
-		return nil, fmt.Errorf("note create: reconcile index: %w", err)
+		return nil, fmt.Errorf("note add: reconcile index: %w", err)
 	}
 
 	db := ix.DB()
 	rows, err := db.Query("SELECT id, loc FROM nodes WHERE type = 'note'")
 	if err != nil {
-		return nil, fmt.Errorf("note create: query notes: %w", err)
+		return nil, fmt.Errorf("note add: query notes: %w", err)
 	}
 	type noteRow struct{ id, loc string }
 	var noteRows []noteRow
@@ -140,13 +140,13 @@ func buildNoteLinkRows(cfg *config.Config) ([]components.IndexRow, error) {
 		var r noteRow
 		if err := rows.Scan(&r.id, &r.loc); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("note create: scan note: %w", err)
+			return nil, fmt.Errorf("note add: scan note: %w", err)
 		}
 		noteRows = append(noteRows, r)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return nil, fmt.Errorf("note create: iterate notes: %w", err)
+		return nil, fmt.Errorf("note add: iterate notes: %w", err)
 	}
 	rows.Close()
 
@@ -158,7 +158,7 @@ func buildNoteLinkRows(cfg *config.Config) ([]components.IndexRow, error) {
 		}
 		props, err := loadProps(db, r.id)
 		if err != nil {
-			return nil, fmt.Errorf("note create: %w", err)
+			return nil, fmt.Errorf("note add: %w", err)
 		}
 		title := props["title"]
 		if title == "" {

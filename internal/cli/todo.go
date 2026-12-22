@@ -82,9 +82,7 @@ func resetTodoFlags(cmd *cobra.Command) {
 	todoNoPriorityFlag = false
 	todoNoDependsFlag = false
 	for _, name := range []string{"ephemeral", "scheduled", "deadline", "depends", "repeat", "author", "message", "edit", "all", "state", "durable", "priority", "no-deadline", "no-scheduled", "no-priority", "no-depends"} {
-		if fl := cmd.Flags().Lookup(name); fl != nil {
-			fl.Changed = false
-		}
+		resetCommandFlag(cmd, name)
 	}
 }
 
@@ -92,11 +90,11 @@ func resetTodoFlags(cmd *cobra.Command) {
 // Commands
 // ─────────────────────────────────────────────────────────────────────────────
 
-// todoCmd is the parent for the durable+ephemeral todo family (add/list/done).
+// todoCmd is the parent for the durable+ephemeral todo family.
 var todoCmd = &cobra.Command{
 	Use:   "todo",
 	Short: "Manage todo items (durable and ephemeral)",
-	Long:  "Create, list, edit, and complete todo items. Durable todos live one-per-file under todos/<ULID>.md; ephemeral todos are checkbox lines in a shared todos/inbox.md container.",
+	Long:  "Add, list, show, edit, delete, and complete todo items. Durable todos live one-per-file under todos/<ULID>.md; ephemeral todos are checkbox lines in a shared todos/inbox.md container.",
 }
 
 var todoAddCmd = &cobra.Command{
@@ -115,9 +113,25 @@ var todoListCmd = &cobra.Command{
 	RunE:         runTodoListE,
 }
 
+var todoShowCmd = &cobra.Command{
+	Use:          "show <ref>",
+	Short:        "Show one todo's full details (durable ref/alias, or --ephemeral <ordinal>)",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runTodoShowE,
+}
+
+var todoDeleteCmd = &cobra.Command{
+	Use:          "delete <ref>",
+	Short:        "Delete a todo (durable ref/alias, or --ephemeral <ordinal>)",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runTodoDeleteE,
+}
+
 var todoDoneCmd = &cobra.Command{
 	Use:          "done <ref>",
-	Short:        "Mark a todo done (durable ref/alias, or --ephemeral <index>)",
+	Short:        "Mark a todo done (durable ref/alias, or --ephemeral <ordinal>)",
 	SilenceUsage: true,
 	Args:         cobra.ExactArgs(1),
 	RunE:         runTodoDoneE,
@@ -150,9 +164,15 @@ func init() {
 	lf.BoolVar(&todoListDurableFlag, "durable", false, "Show only durable todos")
 	lf.BoolVar(&todoListEphemeralFlag, "ephemeral", false, "Show only ephemeral todos")
 
+	sf := todoShowCmd.Flags()
+	sf.Bool("ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based checkbox ordinal")
+
 	df := todoDoneCmd.Flags()
-	df.BoolVar(&todoDoneEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based line index")
+	df.BoolVar(&todoDoneEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based checkbox ordinal")
 	df.StringVar(&todoAuthorFlag, "author", "", "Author to record on a recurring rule's did:: audit entry (default: $RECKON_AUTHOR, $USER, or \"local\")")
+
+	deletef := todoDeleteCmd.Flags()
+	deletef.Bool("ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based checkbox ordinal")
 
 	ef := todoEditCmd.Flags()
 	ef.StringVar(&todoDeadlineFlag, "deadline", "", "Set the deadline (YYYY-MM-DD)")
@@ -164,7 +184,7 @@ func init() {
 	ef.BoolVar(&todoNoPriorityFlag, "no-priority", false, "Remove the priority")
 	ef.BoolVar(&todoNoDependsFlag, "no-depends", false, "Remove every depends-on (and depends) target")
 
-	todoCmd.AddCommand(todoAddCmd, todoListCmd, todoDoneCmd, todoEditCmd)
+	todoCmd.AddCommand(todoAddCmd, todoListCmd, todoShowCmd, todoEditCmd, todoDeleteCmd, todoDoneCmd)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -924,26 +944,69 @@ func loadDurableTodoAt(verb, path string) (*node.Node, string, error) {
 	return n, path, nil
 }
 
-// findDurableTodoByRefOrAlias walks todos/*.md looking for a durable todo
-// (type "todo") whose ULID or alias matches ref. Unparsable/CRLF files are
-// skipped rather than aborting the whole search.
+// findDurableTodoByRefOrAlias gathers every durable todo whose ULID, alias,
+// or supported simple file stem matches ref. File-stem candidates are collected
+// before reading or parsing so broken files cannot be ignored in favor of a
+// different match. Multiple candidates produce an ambiguity error; a sole
+// candidate's read/parse/CRLF failure is then returned without a mutation.
 func findDurableTodoByRefOrAlias(verb, todosDir, ref string) (*node.Node, string, error) {
+	if ref == "" {
+		return nil, "", nil
+	}
 	matches, err := filepath.Glob(filepath.Join(todosDir, "*.md"))
 	if err != nil {
 		return nil, "", fmt.Errorf("%s: glob todos dir: %w", verb, err)
 	}
+	type candidate struct {
+		n    *node.Node
+		path string
+		err  error
+		crlf bool
+	}
+	var candidates []candidate
+	simpleFileStem := ref != "." && ref != ".." && !strings.ContainsRune(ref, filepath.Separator)
 	for _, path := range matches {
-		raw, err := os.ReadFile(path)
-		if err != nil || bytes.Contains(raw, []byte("\r\n")) {
+		base := strings.TrimSuffix(filepath.Base(path), ".md")
+		baseMatch := simpleFileStem && base == ref
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("read %s: %w", path, readErr)})
+			}
 			continue
 		}
-		n, err := node.Parse(raw)
-		if err != nil || n.Type != "todo" {
+		crlf := bytes.Contains(raw, []byte("\r\n"))
+		n, parseErr := node.Parse(raw)
+		if parseErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("parse %s: %w", path, parseErr), crlf: crlf})
+			}
 			continue
 		}
-		if (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref) {
-			return n, path, nil
+		if n.Type != "todo" {
+			continue
 		}
+		identityMatch := (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref)
+		if baseMatch || identityMatch {
+			candidates = append(candidates, candidate{n: n, path: path, crlf: crlf})
+		}
+	}
+	if len(candidates) > 1 {
+		paths := make([]string, len(candidates))
+		for i, candidate := range candidates {
+			paths[i] = relTodoPath(filepath.Dir(todosDir), candidate.path)
+		}
+		return nil, "", fmt.Errorf("%s: ambiguous ref %q matches multiple todos: %s", verb, ref, strings.Join(paths, ", "))
+	}
+	if len(candidates) == 1 {
+		match := candidates[0]
+		if match.err != nil {
+			return nil, "", fmt.Errorf("%s: %w", verb, match.err)
+		}
+		if match.crlf {
+			return nil, "", fmt.Errorf("%s: CRLF line endings are not supported (reckon-vj55): %s", verb, match.path)
+		}
+		return match.n, match.path, nil
 	}
 	return nil, "", nil
 }
@@ -968,7 +1031,10 @@ func doneEphemeralTodo(vaultDir, ref string) (todoDoneResult, error) {
 		return todoDoneResult{}, fmt.Errorf("todo done: CRLF line endings are not supported (reckon-vj55): %s", path)
 	}
 
-	newRaw, alreadyChecked, found := flipChecklistLine(raw, idx)
+	newRaw, alreadyChecked, found, err := flipChecklistLine(raw, idx)
+	if err != nil {
+		return todoDoneResult{}, fmt.Errorf("todo done: update checkbox: %w", err)
+	}
 	if !found {
 		return todoDoneResult{}, fmt.Errorf("todo done: index %d out of range (not found)", idx)
 	}
@@ -1010,7 +1076,7 @@ func containsString(ss []string, target string) bool {
 var checklistItemRe = regexp.MustCompile(`^[-*] \[([ xX])\] ?(.*)$`)
 
 // checklistMarkRe locates just the bracketed mark of each checklist line
-// within full raw file bytes (multiline mode), for the surgical done-flip.
+// within an ephemeral node's body (multiline mode), never its frontmatter.
 var checklistMarkRe = regexp.MustCompile(`(?m)^[-*] \[([ xX])\]`)
 
 type checklistLineItem struct {
@@ -1039,22 +1105,45 @@ func splitChecklistLines(body string) []checklistLineItem {
 	return out
 }
 
-// flipChecklistLine flips the idx'th (1-based, file order) checkbox mark in
-// raw from unchecked to checked, touching only that single byte. Returns
-// found=false if idx is out of range.
-func flipChecklistLine(raw []byte, idx int) (newRaw []byte, alreadyChecked bool, found bool) {
-	matches := checklistMarkRe.FindAllSubmatchIndex(raw, -1)
+// flipChecklistLine flips the idx'th (1-based checkbox ordinal) mark in the
+// parsed node body from unchecked to checked, touching only that single byte.
+// Frontmatter is never searched or modified. Returns found=false if idx is out
+// of range.
+func flipChecklistLine(raw []byte, idx int) (newRaw []byte, alreadyChecked bool, found bool, err error) {
+	n, err := node.Parse(raw)
+	if err != nil {
+		return nil, false, false, fmt.Errorf("parse ephemeral container: %w", err)
+	}
+	body := []byte(n.Body)
+	matches := checklistMarkRe.FindAllSubmatchIndex(body, -1)
 	if idx < 1 || idx > len(matches) {
-		return nil, false, false
+		return nil, false, false, nil
 	}
 	m := matches[idx-1]
 	markStart := m[2]
-	mark := raw[markStart]
+	mark := body[markStart]
 	if mark == 'x' || mark == 'X' {
-		return raw, true, true
+		return raw, true, true, nil
 	}
-	out := make([]byte, len(raw))
-	copy(out, raw)
-	out[markStart] = 'x'
-	return out, false, true
+	updatedBody := append([]byte(nil), body...)
+	updatedBody[markStart] = 'x'
+	updated, err := spliceEphemeralBody(raw, n, updatedBody)
+	if err != nil {
+		return nil, false, false, err
+	}
+	return updated, false, true, nil
+}
+
+// spliceEphemeralBody replaces only n's body suffix in raw. The offset is
+// derived from the parsed body length, so frontmatter bytes cannot be mistaken
+// for checkbox lines or accidentally included in the edit span.
+func spliceEphemeralBody(raw []byte, n *node.Node, updatedBody []byte) ([]byte, error) {
+	bodyStart := len(raw) - len(n.Body)
+	if bodyStart < 0 || string(raw[bodyStart:]) != n.Body {
+		return nil, fmt.Errorf("internal: ephemeral body is not a suffix of raw bytes")
+	}
+	updated := make([]byte, 0, bodyStart+len(updatedBody))
+	updated = append(updated, raw[:bodyStart]...)
+	updated = append(updated, updatedBody...)
+	return updated, nil
 }

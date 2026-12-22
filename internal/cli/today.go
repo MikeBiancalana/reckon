@@ -449,41 +449,15 @@ func loadNativeTodoForEdit(vaultDir, ref string) (*node.Node, string, error) {
 	return n, foundPath, nil
 }
 
-// resolveDurableTodoRef resolves ref to a durable todo (ULID fast-path, else a
-// walk over todos/*.md matching ULID or alias). It returns a nil node, with no
-// error, when nothing matches; verb prefixes the empty-ref and
-// read/parse/CRLF errors. A path-shaped ref resolves by alias only.
+// resolveDurableTodoRef resolves ref across every todos/*.md candidate. It
+// returns a nil node when nothing matches and an ambiguity error when multiple
+// distinct files match. Simple file stems, ULIDs, and aliases are supported;
+// path-shaped refs can match aliases only.
 func resolveDurableTodoRef(verb, vaultDir, ref string) (*node.Node, string, error) {
 	if strings.TrimSpace(ref) == "" {
 		return nil, "", fmt.Errorf("%s: empty ref (give a todo ULID or alias)", verb)
 	}
-	todosDir := filepath.Join(vaultDir, "todos")
-
-	var (
-		n         *node.Node
-		foundPath string
-		err       error
-	)
-	// A ref that names a path (separators, ".", "..") must not reach the
-	// direct join; it can only match through the alias walk.
-	if ref != "." && ref != ".." && !strings.ContainsRune(ref, filepath.Separator) {
-		n, foundPath, err = loadDurableTodoAt(verb, filepath.Join(todosDir, ref+".md"))
-		if err != nil {
-			return nil, "", err
-		}
-	}
-	if n != nil && n.Type != "todo" {
-		// e.g. ref == "inbox" resolving to the ephemeral container: not a
-		// durable todo match, fall through to the type-filtered walk below.
-		n, foundPath = nil, ""
-	}
-	if n == nil {
-		n, foundPath, err = findDurableTodoByRefOrAlias(verb, todosDir, ref)
-		if err != nil {
-			return nil, "", err
-		}
-	}
-	return n, foundPath, nil
+	return findDurableTodoByRefOrAlias(verb, filepath.Join(vaultDir, "todos"), ref)
 }
 
 // setOrInsertField applies the HasField trichotomy (SetField if the scalar

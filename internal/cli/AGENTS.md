@@ -6,29 +6,29 @@ The CLI is built with [Cobra](https://github.com/spf13/cobra), providing subcomm
 
 **Key files:**
 - `root.go` - Root command and initialization
-- `task.go` - Task management commands
-- `notes.go` - Zettelkasten notes commands
-- `log.go` - Journal log entry commands
-- `schedule.go` - Schedule management
-- `win.go` - Wins management
-- `today.go` - Output today's journal
-- `week.go` - Output last 7 days
-- `summary.go` - Time tracking summaries
-- `review.go` - Stale task review
+- `todo.go` - Durable and ephemeral todo commands
+- `note.go`, `note_v1.go` - Note commands
+- `checklist.go` - Checklist template and run commands
+- `add.go` - Top-level log capture
+- `query.go` - Read-only SQL queries over the derived index
+- `today.go` - Today's agenda and todo actuation
 
 ## Command Structure
 
-### Current Verb Inconsistency (Being Fixed)
+### Command Verb Convention
 
-**Current state (inconsistent):**
-- `task`: new, list, show, edit, delete, done, schedule, deadline, log, note
-- `notes`: create, edit, show
-- `log`: add, delete, note
-- `schedule`: add, list, delete
-- `win`: add, list, delete
+The composable v1 surface uses **add, list, show, edit, delete** for CRUD,
+plus domain-specific verbs where they describe the operation more clearly:
 
-**Target state (reckon-89hp):**
-All resources should use: **add, list, show, edit, delete**
+- `todo`: add, list, show, edit, delete, done
+- `note`: add, list, show, edit, delete, rename, index
+- `checklist`: add, list, show, edit, delete, start, check, status, reset, abandon, run
+- Top-level `add`: log capture
+
+`note create` and `checklist create` remain only as hidden deprecated
+compatibility aliases. They warn on stderr and delegate to `add`; help and new
+documentation use `add` exclusively. `reckon-hy8c` tracks removing those aliases
+in a future breaking release.
 
 ### Common Command Pattern
 
@@ -115,13 +115,17 @@ rootCmd.PersistentFlags().StringVar(&logLevel, "log-level", "INFO",
 
 ```go
 func init() {
-    taskCmd.AddCommand(taskNewCmd)
+    taskCmd.AddCommand(taskAddCmd)
 
-    taskNewCmd.Flags().StringSliceVar(&tagsFlag, "tags", []string{},
+    taskAddCmd.Flags().StringSlice("tags", []string{},
         "Tags for the task (comma-separated)")
-    taskNewCmd.Flags().StringVar(&scheduleFlag, "schedule", "",
+    taskAddCmd.Flags().String("schedule", "",
         "Schedule date in YYYY-MM-DD format")
 }
+
+// Inside RunE, read values through Cobra rather than adding package globals:
+// tags, err := cmd.Flags().GetStringSlice("tags")
+// schedule, err := cmd.Flags().GetString("schedule")
 ```
 
 ## Output Formats
@@ -330,9 +334,9 @@ RunE: func(cmd *cobra.Command, args []string) error {
 ### Test Command Execution
 
 ```go
-func TestTaskNewCommand(t *testing.T) {
+func TestTaskAddCommand(t *testing.T) {
     // Setup
-    cmd := taskNewCmd
+    cmd := taskAddCmd
     cmd.SetArgs([]string{"Test task"})
 
     // Execute
@@ -348,7 +352,7 @@ func TestTaskNewCommand(t *testing.T) {
 
 ```go
 func TestWithFlags(t *testing.T) {
-    cmd := taskNewCmd
+    cmd := taskAddCmd
     cmd.SetArgs([]string{
         "Test task",
         "--tags=foo,bar",
@@ -422,16 +426,12 @@ date := getTargetDate()
 
 ## Planned Improvements
 
-### Issue reckon-89hp: Verb Alignment
+### Verb Alignment Status
 
-**Goal:** Standardize on `add/list/show/edit/delete` across all resources.
-
-**Changes needed:**
-- `task new` → `task add`
-- `notes create` → `notes add`
-- Add missing commands: `notes list`, `notes delete`, `log list`, etc.
-
-See ticket for full details.
+`reckon-89hp` aligned the composable v1 commands on
+`add/list/show/edit/delete`; see the current surface above. The only remaining
+verb cleanup is `reckon-hy8c`: remove the hidden `note create` and
+`checklist create` compatibility aliases in a future breaking release.
 
 ### Future: Dependency Injection
 

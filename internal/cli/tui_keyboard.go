@@ -391,7 +391,7 @@ func (m *tuiModel) addLogCmd(body string) tea.Cmd {
 	}
 }
 
-// createNoteCmd calls createNote (the same verb `rk note create` calls) with
+// createNoteCmd calls createNote (the same verb `rk note add` calls) with
 // only a title -- the slug is self-minted from it via slugify, matching
 // createNote's own aliasing convention, and Body stays empty (v1's minimal
 // create flow; TextEntryBar is single-line) -- and reconciles the index on
@@ -406,7 +406,7 @@ func (m *tuiModel) createNoteCmd(title string) tea.Cmd {
 		if err := validateSlug(slug); err != nil {
 			return errMsg{err: fmt.Errorf("tui: create note: %w", err)}
 		}
-		if _, err := createNote(notesDir, noteCreateParams{
+		if _, err := createNote(notesDir, noteAddParams{
 			Title:  title,
 			Slug:   slug,
 			Type:   "note",

@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"database/sql"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,8 +17,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// rk note create/show/rename/index — attached to noteCmd (note.go) as its
-// only children.
+// rk note add/list/show/edit/delete/rename/index — attached to noteCmd
+// (note.go). The deprecated create alias is registered alongside them.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Flag variables (package-global so cobra can bind them; each subcommand's
@@ -41,7 +40,7 @@ var (
 
 // resetNoteFlags restores note flag variables to their defaults and clears
 // the pflag Changed state on whichever of these flags are registered on cmd
-// (create/show/rename/index each register a different subset).
+// (add/list/show/edit/delete/rename/index each register a different subset).
 func resetNoteFlags(cmd *cobra.Command) {
 	noteDescriptionFlag = ""
 	noteStageFlag = ""
@@ -52,10 +51,8 @@ func resetNoteFlags(cmd *cobra.Command) {
 	noteBodyFlag = ""
 	noteTypeFlag = ""
 	noteAuthorFlag = ""
-	for _, name := range []string{"description", "stage", "tag", "alias", "slug", "dir", "body", "type", "author"} {
-		if fl := cmd.Flags().Lookup(name); fl != nil {
-			fl.Changed = false
-		}
+	for _, name := range []string{"title", "description", "stage", "tag", "alias", "slug", "dir", "body", "type", "author"} {
+		resetCommandFlag(cmd, name)
 	}
 }
 
@@ -74,12 +71,20 @@ func validateStage(stage string) error {
 // Commands
 // ─────────────────────────────────────────────────────────────────────────────
 
-var noteCreateCmd = &cobra.Command{
-	Use:          "create <title>",
-	Short:        "Create a new note (notes/<slug>.md)",
+var noteAddCmd = &cobra.Command{
+	Use:          "add <title>",
+	Short:        "Add a new note (notes/<slug>.md)",
 	SilenceUsage: true,
 	Args:         cobra.ArbitraryArgs,
-	RunE:         runNoteCreateE,
+	RunE:         runNoteAddE,
+}
+
+var noteListCmd = &cobra.Command{
+	Use:          "list",
+	Short:        "List all notes",
+	SilenceUsage: true,
+	Args:         cobra.NoArgs,
+	RunE:         runNoteListE,
 }
 
 var noteShowCmd = &cobra.Command{
@@ -88,6 +93,22 @@ var noteShowCmd = &cobra.Command{
 	SilenceUsage: true,
 	Args:         cobra.ExactArgs(1),
 	RunE:         runNoteShowE,
+}
+
+var noteEditCmd = &cobra.Command{
+	Use:          "edit <ref> [flags]",
+	Short:        "Edit a note's fields or body",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runNoteEditE,
+}
+
+var noteDeleteCmd = &cobra.Command{
+	Use:          "delete <ref>",
+	Short:        "Delete a note file",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runNoteDeleteE,
 }
 
 var noteRenameCmd = &cobra.Command{
@@ -118,35 +139,83 @@ it is skipped with a warning.`,
 	RunE:         runNoteIndexE,
 }
 
-func init() {
-	cf := noteCreateCmd.Flags()
-	cf.StringVar(&noteDescriptionFlag, "description", "", "One-line description (mandatory-by-convention, optional)")
-	cf.StringVar(&noteStageFlag, "stage", "", "Maturity stage: seedling|budding|evergreen")
-	cf.StringArrayVar(&noteTagFlag, "tag", nil, "Tag (repeatable)")
-	cf.StringArrayVar(&noteAliasFlag, "alias", nil, "Extra alias, beyond the self-minted slug (repeatable)")
-	cf.StringVar(&noteSlugFlag, "slug", "", "Override the self-minted slug (escape hatch for a colliding title)")
-	cf.StringVar(&noteDirFlag, "dir", "", "Subdirectory under notes/ to place the note in")
-	cf.StringVar(&noteBodyFlag, "body", "", "Body text (may contain [[wikilinks]])")
-	cf.StringVar(&noteTypeFlag, "type", "", "Node type (default: note)")
-	cf.StringVar(&noteAuthorFlag, "author", "", "Author to record (default: $RECKON_AUTHOR, $USER, or \"local\")")
+func registerNoteAddFlags(cmd *cobra.Command) {
+	flags := cmd.Flags()
+	flags.StringVar(&noteDescriptionFlag, "description", "", "One-line description (mandatory-by-convention, optional)")
+	flags.StringVar(&noteStageFlag, "stage", "", "Maturity stage: seedling|budding|evergreen")
+	flags.StringArrayVar(&noteTagFlag, "tag", nil, "Tag (repeatable)")
+	flags.StringArrayVar(&noteAliasFlag, "alias", nil, "Extra alias, beyond the self-minted slug (repeatable)")
+	flags.StringVar(&noteSlugFlag, "slug", "", "Override the self-minted slug (escape hatch for a colliding title)")
+	flags.StringVar(&noteDirFlag, "dir", "", "Subdirectory under notes/ to place the note in")
+	flags.StringVar(&noteBodyFlag, "body", "", "Body text (may contain [[wikilinks]])")
+	flags.StringVar(&noteTypeFlag, "type", "", "Node type (default: note)")
+	flags.StringVar(&noteAuthorFlag, "author", "", "Author to record (default: $RECKON_AUTHOR, $USER, or \"local\")")
+}
 
-	noteCmd.AddCommand(noteCreateCmd, noteShowCmd, noteRenameCmd, noteIndexCmd)
+func registerNoteEditFlags(cmd *cobra.Command) {
+	flags := cmd.Flags()
+	flags.String("title", "", "Replace the title property (does not rename the file)")
+	flags.String("description", "", "Replace the description; empty clears it")
+	flags.String("stage", "", "Replace the stage; empty clears it")
+	flags.StringArray("tag", nil, "Replace tags (repeatable); empty clears them")
+	flags.StringArray("alias", nil, "Replace aliases (repeatable)")
+	flags.String("body", "", "Replace the body; empty clears it")
+	flags.String("type", "", "Replace the node type")
+	flags.String("author", "", "Replace the author")
+}
+
+// newNoteCreateAlias retains the old spelling for one deprecation cycle while
+// keeping it out of help. New code and documentation use noteAddCmd.
+func newNoteCreateAlias() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:          "create <title>",
+		Short:        "Add a new note (deprecated: use add)",
+		Hidden:       true,
+		SilenceUsage: true,
+		Args:         cobra.ArbitraryArgs,
+		RunE:         runNoteCreateAliasE,
+	}
+	registerNoteAddFlags(cmd)
+	return cmd
+}
+
+func runNoteCreateAliasE(cmd *cobra.Command, args []string) error {
+	// Cobra's Deprecated field writes its warning to stdout, contaminating
+	// --json/--ndjson. Warn on stderr explicitly instead.
+	fmt.Fprintln(cmd.ErrOrStderr(), "Command \"create\" is deprecated, use \"add\" instead")
+	return runNoteAddE(cmd, args)
+}
+
+func init() {
+	registerNoteAddFlags(noteAddCmd)
+	registerNoteEditFlags(noteEditCmd)
+
+	noteCmd.AddCommand(
+		noteAddCmd,
+		noteListCmd,
+		noteShowCmd,
+		noteEditCmd,
+		noteDeleteCmd,
+		noteRenameCmd,
+		noteIndexCmd,
+		newNoteCreateAlias(),
+	)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Result types
 // ─────────────────────────────────────────────────────────────────────────────
 
-// noteCreateResult is the structured summary of one `rk note create` run.
-type noteCreateResult struct {
+// noteAddResult is the structured summary of one `rk note add` run.
+type noteAddResult struct {
 	ID    string `json:"id"`
 	Path  string `json:"path"`
 	Slug  string `json:"slug"`
 	Title string `json:"title"`
 }
 
-func (r noteCreateResult) Pretty() string {
-	return fmt.Sprintf("note: created %s (id %s)", r.Path, r.ID)
+func (r noteAddResult) Pretty() string {
+	return fmt.Sprintf("note: added %s (id %s)", r.Path, r.ID)
 }
 
 // noteForwardLink is one outgoing edge in a noteShowResult.
@@ -222,24 +291,24 @@ func (r noteIndexResult) Pretty() string {
 const noteIndexMarker = "<!-- generated by rk note index; do not edit -->"
 
 // ─────────────────────────────────────────────────────────────────────────────
-// create
+// add
 // ─────────────────────────────────────────────────────────────────────────────
 
-func runNoteCreateE(cmd *cobra.Command, args []string) error {
+func runNoteAddE(cmd *cobra.Command, args []string) error {
 	defer resetNoteFlags(cmd)
 
-	if noteCreateWantsTUI(cmd, args) {
-		return runNoteCreateWizard(cmd)
+	if noteAddWantsTUI(cmd, args) {
+		return runNoteAddWizard(cmd)
 	}
 
 	// Zero positional args is the newly-reachable case (Args was loosened
-	// from MinimumNArgs(1) to ArbitraryArgs to let noteCreateWantsTUI see a
+	// from MinimumNArgs(1) to ArbitraryArgs to let noteAddWantsTUI see a
 	// bare invocation before cobra's own arg-count validator would reject
-	// it). An explicit-but-empty arg (e.g. `note create ""`) is untouched
+	// it). An explicit-but-empty arg (e.g. `note add ""`) is untouched
 	// legacy behavior: it falls through to slugify+validateSlug below, which
 	// already rejects it with a slug-specific error.
 	if len(args) == 0 {
-		return fmt.Errorf("note create: title must not be empty")
+		return fmt.Errorf("note add: title must not be empty")
 	}
 	title := strings.TrimSpace(strings.Join(args, " "))
 
@@ -247,7 +316,7 @@ func runNoteCreateE(cmd *cobra.Command, args []string) error {
 	description := strings.TrimSpace(noteDescriptionFlag)
 	dir := strings.TrimSpace(noteDirFlag)
 
-	params, err := normalizeNoteCreateParams(noteCreateParams{
+	params, err := normalizeNoteAddParams(noteAddParams{
 		Title:       title,
 		Stage:       noteStageFlag,
 		Slug:        noteSlugFlag,
@@ -265,18 +334,18 @@ func runNoteCreateE(cmd *cobra.Command, args []string) error {
 
 	mode, err := output.ModeFromFlags(jsonFlag, ndjsonFlag)
 	if err != nil {
-		return fmt.Errorf("note create: %w", err)
+		return fmt.Errorf("note add: %w", err)
 	}
 
 	cfg, err := config.LoadWithOverrides(vaultFlag, "")
 	if err != nil {
-		return fmt.Errorf("note create: load config: %w", err)
+		return fmt.Errorf("note add: load config: %w", err)
 	}
 
 	notesDir := filepath.Join(cfg.VaultDir, "notes")
 	res, err := createNote(notesDir, params)
 	if err != nil {
-		// createNote already prefixes its own errors with "note create: ".
+		// createNote already prefixes its own errors with "note add: ".
 		return err
 	}
 
@@ -288,7 +357,7 @@ func runNoteCreateE(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// normalizeNoteCreateParams performs the load-bearing transforms shared by
+// normalizeNoteAddParams performs the load-bearing transforms shared by
 // the flag path (above) and the wizard conversion path (note_create_wizard.go):
 // stage validation (when non-empty), slug = slugify(title) when p.Slug is
 // unset, validateSlug, Type default "note", and body trailing-newline
@@ -296,11 +365,11 @@ func runNoteCreateE(cmd *cobra.Command, args []string) error {
 // Stage is validated before slug -- matching the flag path's original
 // validation order, so a request with both an invalid --stage and an
 // invalid --slug/title surfaces the same error it always did.
-func normalizeNoteCreateParams(p noteCreateParams) (noteCreateParams, error) {
+func normalizeNoteAddParams(p noteAddParams) (noteAddParams, error) {
 	stage := strings.TrimSpace(p.Stage)
 	if stage != "" {
 		if err := validateStage(stage); err != nil {
-			return noteCreateParams{}, fmt.Errorf("note create: %w", err)
+			return noteAddParams{}, fmt.Errorf("note add: %w", err)
 		}
 	}
 	p.Stage = stage
@@ -311,7 +380,7 @@ func normalizeNoteCreateParams(p noteCreateParams) (noteCreateParams, error) {
 	}
 	slug := slugify(slugSrc)
 	if err := validateSlug(slug); err != nil {
-		return noteCreateParams{}, fmt.Errorf("note create: %w", err)
+		return noteAddParams{}, fmt.Errorf("note add: %w", err)
 	}
 	p.Slug = slug
 
@@ -328,12 +397,12 @@ func normalizeNoteCreateParams(p noteCreateParams) (noteCreateParams, error) {
 	return p, nil
 }
 
-// noteCreateParams bundles runNoteCreateE's resolved flag values for
+// noteAddParams bundles runNoteAddE's resolved flag values for
 // createNote. Fields are already validated/normalized by the caller (slug
 // slugified+validated, stage validated, author resolved, body newline-
 // terminated) — createNote itself only handles filesystem/collision/write
 // concerns.
-type noteCreateParams struct {
+type noteAddParams struct {
 	Title       string
 	Stage       string
 	Slug        string
@@ -348,40 +417,40 @@ type noteCreateParams struct {
 
 // createNote writes a new note file under notesDir (or notesDir/params.Dir):
 // dir validation, mkdir, overwrite/collision checks, NewNode -> Render ->
-// Parse -> writeFileAtomic. Extracted from runNoteCreateE (pure refactor, no
+// Parse -> writeFileAtomic. Extracted from runNoteAddE (pure refactor, no
 // behavior change) so callers other than the cobra RunE (e.g. the TUI) can
 // call the same verb the CLI uses.
-func createNote(notesDir string, params noteCreateParams) (noteCreateResult, error) {
+func createNote(notesDir string, params noteAddParams) (noteAddResult, error) {
 	targetDir := notesDir
 	relDir := "notes"
 	if params.Dir != "" {
 		if filepath.IsAbs(params.Dir) {
-			return noteCreateResult{}, fmt.Errorf("note create: --dir must be a relative subdirectory under notes/, got %q", params.Dir)
+			return noteAddResult{}, fmt.Errorf("note add: --dir must be a relative subdirectory under notes/, got %q", params.Dir)
 		}
 		targetDir = filepath.Join(notesDir, params.Dir)
 		rel, relErr := filepath.Rel(notesDir, targetDir)
 		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return noteCreateResult{}, fmt.Errorf("note create: --dir must stay under notes/, got %q", params.Dir)
+			return noteAddResult{}, fmt.Errorf("note add: --dir must stay under notes/, got %q", params.Dir)
 		}
 		relDir = filepath.ToSlash(filepath.Join("notes", params.Dir))
 	}
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
-		return noteCreateResult{}, fmt.Errorf("note create: create notes dir: %w", err)
+		return noteAddResult{}, fmt.Errorf("note add: create notes dir: %w", err)
 	}
 
 	path := filepath.Join(targetDir, params.Slug+".md")
 	if _, statErr := os.Stat(path); statErr == nil {
-		return noteCreateResult{}, fmt.Errorf("note create: refusing to overwrite existing file at %s (duplicate)", path)
+		return noteAddResult{}, fmt.Errorf("note add: refusing to overwrite existing file at %s (duplicate)", path)
 	} else if !os.IsNotExist(statErr) {
-		return noteCreateResult{}, fmt.Errorf("note create: stat %s: %w", path, statErr)
+		return noteAddResult{}, fmt.Errorf("note add: stat %s: %w", path, statErr)
 	}
 
 	collide, err := slugCollision(notesDir, params.Slug, "")
 	if err != nil {
-		return noteCreateResult{}, fmt.Errorf("note create: scan notes dir: %w", err)
+		return noteAddResult{}, fmt.Errorf("note add: scan notes dir: %w", err)
 	}
 	if collide {
-		return noteCreateResult{}, fmt.Errorf("note create: slug %q already claimed by an existing note (duplicate); use --slug to override", params.Slug)
+		return noteAddResult{}, fmt.Errorf("note add: slug %q already claimed by an existing note (duplicate); use --slug to override", params.Slug)
 	}
 
 	aliases := []string{params.Slug}
@@ -413,14 +482,14 @@ func createNote(notesDir string, params noteCreateParams) (noteCreateResult, err
 	rendered := n.Render()
 	parsed, err := node.Parse(rendered)
 	if err != nil {
-		return noteCreateResult{}, fmt.Errorf("note create: parse rendered node: %w", err)
+		return noteAddResult{}, fmt.Errorf("note add: parse rendered node: %w", err)
 	}
 
 	if err := writeFileAtomic(path, parsed.Serialize()); err != nil {
-		return noteCreateResult{}, fmt.Errorf("note create: write: %w", err)
+		return noteAddResult{}, fmt.Errorf("note add: write: %w", err)
 	}
 
-	return noteCreateResult{
+	return noteAddResult{
 		ID:    parsed.ULID,
 		Path:  relDir + "/" + params.Slug + ".md",
 		Slug:  params.Slug,
@@ -448,6 +517,14 @@ func runNoteShowE(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("note show: load config: %w", err)
 	}
+	_, path, err := resolveNoteRef("note show", filepath.Join(cfg.VaultDir, "notes"), ref)
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		return fmt.Errorf("note show: no note found matching %q (not found)", ref)
+	}
+	loc := relTodoPath(cfg.VaultDir, path)
 
 	ix, err := index.Open(cfg)
 	if err != nil {
@@ -460,18 +537,36 @@ func runNoteShowE(cmd *cobra.Command, args []string) error {
 	}
 
 	db := ix.DB()
-	var id, typ, loc string
-	row := db.QueryRow(
-		`SELECT id, type, loc FROM nodes
-		 WHERE (ulid = ? OR EXISTS (SELECT 1 FROM aliases a WHERE a.alias = ? AND a.id = nodes.id))
-		   AND loc LIKE 'notes/%'
-		 LIMIT 1`, ref, ref)
-	if err := row.Scan(&id, &typ, &loc); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("note show: no note found matching %q (not found)", ref)
-		}
+	rows, err := db.Query("SELECT id, type FROM nodes WHERE loc = ?", loc)
+	if err != nil {
 		return fmt.Errorf("note show: query node: %w", err)
 	}
+	type indexedNote struct{ id, typ string }
+	var matches []indexedNote
+	for rows.Next() {
+		var match indexedNote
+		if err := rows.Scan(&match.id, &match.typ); err != nil {
+			rows.Close()
+			return fmt.Errorf("note show: scan node: %w", err)
+		}
+		matches = append(matches, match)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("note show: iterate nodes: %w", err)
+	}
+	rows.Close()
+	if len(matches) == 0 {
+		return fmt.Errorf("note show: no note found matching %q (not found)", ref)
+	}
+	if len(matches) > 1 {
+		ids := make([]string, len(matches))
+		for i, match := range matches {
+			ids[i] = match.id
+		}
+		return fmt.Errorf("note show: ambiguous indexed note at %s: %s", loc, strings.Join(ids, ", "))
+	}
+	id, typ := matches[0].id, matches[0].typ
 
 	props, err := loadProps(db, id)
 	if err != nil {
@@ -583,9 +678,9 @@ func runNoteRenameE(cmd *cobra.Command, args []string) error {
 	}
 
 	notesDir := filepath.Join(cfg.VaultDir, "notes")
-	n, path, err := findNoteByRefOrAlias(notesDir, ref)
+	n, path, err := resolveNoteRef("note rename", notesDir, ref)
 	if err != nil {
-		return fmt.Errorf("note rename: scan notes dir: %w", err)
+		return err
 	}
 	if n == nil {
 		return fmt.Errorf("note rename: no note found matching %q (not found)", ref)
@@ -659,10 +754,11 @@ func runNoteRenameE(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// findNoteByRefOrAlias walks notesDir recursively (skipping generated
-// index.md files) looking for a note whose ULID, filename slug, or alias
-// matches ref. Unparsable/CRLF files are skipped rather than aborting the
-// whole search (mirrors todo.go's findDurableTodoByRefOrAlias).
+// findNoteByRefOrAlias gathers every note whose ULID, filename slug, or alias
+// matches ref. Filename-slug candidates are collected before reading or parsing
+// so a broken file cannot be ignored in favor of another match. Multiple
+// distinct candidate paths produce an ambiguity error. Readable CRLF files
+// participate in ambiguity checks and are refused if they are the sole match.
 func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 	// An empty ref would equal an id-less note's ULID or the base of notes/.md.
 	if ref == "" {
@@ -672,21 +768,67 @@ func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	type candidate struct {
+		n    *node.Node
+		path string
+		err  error
+		crlf bool
+	}
+	var candidates []candidate
 	for _, path := range files {
-		raw, err := os.ReadFile(path)
-		if err != nil || bytes.Contains(raw, []byte("\r\n")) {
-			continue
-		}
-		n, err := node.Parse(raw)
-		if err != nil {
-			continue
-		}
 		base := strings.TrimSuffix(filepath.Base(path), ".md")
-		if n.ULID == ref || base == ref || containsString(n.Aliases, ref) {
-			return n, path, nil
+		baseMatch := base == ref
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("read %s: %w", path, readErr)})
+			}
+			continue
+		}
+		crlf := bytes.Contains(raw, []byte("\r\n"))
+		n, parseErr := node.Parse(raw)
+		if parseErr != nil {
+			if baseMatch {
+				candidates = append(candidates, candidate{path: path, err: fmt.Errorf("parse %s: %w", path, parseErr), crlf: crlf})
+			}
+			continue
+		}
+		identityMatch := (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref)
+		if baseMatch || identityMatch {
+			candidates = append(candidates, candidate{n: n, path: path, crlf: crlf})
 		}
 	}
+	if len(candidates) > 1 {
+		paths := make([]string, len(candidates))
+		for i, candidate := range candidates {
+			paths[i] = relTodoPath(filepath.Dir(notesDir), candidate.path)
+		}
+		return nil, "", fmt.Errorf("ambiguous ref %q matches multiple notes: %s", ref, strings.Join(paths, ", "))
+	}
+	if len(candidates) == 1 {
+		match := candidates[0]
+		if match.err != nil {
+			return nil, "", match.err
+		}
+		if match.crlf {
+			return nil, "", fmt.Errorf("CRLF line endings are not supported (reckon-vj55): %s", match.path)
+		}
+		return match.n, match.path, nil
+	}
 	return nil, "", nil
+}
+
+// resolveNoteRef is the shared, ambiguity-checking entry point for every
+// note verb that accepts a ULID, filename slug, or alias.
+func resolveNoteRef(verb, notesDir, ref string) (*node.Node, string, error) {
+	if err := checkNoteRef(verb, ref); err != nil {
+		return nil, "", err
+	}
+	n, path, err := findNoteByRefOrAlias(notesDir, ref)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: %w", verb, err)
+	}
+	return n, path, nil
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

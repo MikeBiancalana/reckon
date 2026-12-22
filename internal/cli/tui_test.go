@@ -257,20 +257,20 @@ func TestLoadNotesPaneLinks(t *testing.T) {
 	t.Cleanup(resetCLIFlags)
 
 	notesDir := filepath.Join(vault, "notes")
-	mainRes, err := createNote(notesDir, noteCreateParams{
+	mainRes, err := createNote(notesDir, noteAddParams{
 		Title: "Main Note", Slug: "main-note", Type: "note", Author: "tester",
 		Body: "See [[other-one]] and [[other-two]].\n",
 	})
 	if err != nil {
 		t.Fatalf("createNote(main): %v", err)
 	}
-	if _, err := createNote(notesDir, noteCreateParams{Title: "Other One", Slug: "other-one", Type: "note", Author: "tester"}); err != nil {
+	if _, err := createNote(notesDir, noteAddParams{Title: "Other One", Slug: "other-one", Type: "note", Author: "tester"}); err != nil {
 		t.Fatalf("createNote(other-one): %v", err)
 	}
-	if _, err := createNote(notesDir, noteCreateParams{Title: "Other Two", Slug: "other-two", Type: "note", Author: "tester"}); err != nil {
+	if _, err := createNote(notesDir, noteAddParams{Title: "Other Two", Slug: "other-two", Type: "note", Author: "tester"}); err != nil {
 		t.Fatalf("createNote(other-two): %v", err)
 	}
-	if _, err := createNote(notesDir, noteCreateParams{
+	if _, err := createNote(notesDir, noteAddParams{
 		Title: "Linker Note", Slug: "linker-note", Type: "note", Author: "tester",
 		Body: "Back to [[main-note]].\n",
 	}); err != nil {
@@ -306,14 +306,14 @@ func TestNotesComposition(t *testing.T) {
 	t.Cleanup(resetCLIFlags)
 
 	notesDir := filepath.Join(vault, "notes")
-	mainRes, err := createNote(notesDir, noteCreateParams{
+	mainRes, err := createNote(notesDir, noteAddParams{
 		Title: "Main Note", Slug: "main-note", Type: "note", Author: "tester",
 		Body: "See [[other-one]].\n",
 	})
 	if err != nil {
 		t.Fatalf("createNote(main): %v", err)
 	}
-	if _, err := createNote(notesDir, noteCreateParams{Title: "Other One", Slug: "other-one", Type: "note", Author: "tester"}); err != nil {
+	if _, err := createNote(notesDir, noteAddParams{Title: "Other One", Slug: "other-one", Type: "note", Author: "tester"}); err != nil {
 		t.Fatalf("createNote(other-one): %v", err)
 	}
 

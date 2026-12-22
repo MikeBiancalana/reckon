@@ -1,11 +1,11 @@
 // Package cli — TDD red tests for v1-T8 `rk note` + linking (reckon-ih5g).
 //
-// internal/cli/note_v1.go (noteCreateCmd/noteShowCmd/noteRenameCmd/
+// internal/cli/note_v1.go (noteAddCmd/noteShowCmd/noteRenameCmd/
 // noteIndexCmd) does not exist yet. Unlike reckon-uv09/reckon-qiua's own red
 // test files (add_test.go/todo_test.go), which reference not-yet-defined
 // package-level symbols (logAddResult, todoAddResult, ...) to force a BUILD
 // failure, this file references NO such symbol: every scenario below drives
-// the command tree by name only (`rk note create/show/rename/index` via
+// the command tree by name only (`rk note add/show/rename/index` via
 // RootCmd.Execute), so the `cli` package compiles today.
 //
 // The runtime-red mechanism is more subtle than a stub returning
@@ -16,7 +16,7 @@
 //   - `noteCmd` (note.go) is the existing LEGACY parent for `rk note`
 //     (subcommands today: "new", "list"). It has no RunE of its own — it is
 //     a pure container.
-//   - `rk note create ...` / `show` / `rename` / `index` do not match any of
+//   - `rk note add ...` / `show` / `rename` / `index` do not match any of
 //     noteCmd's two existing subcommand names, so cobra's Find() stops
 //     descending at noteCmd itself and hands it the remaining args
 //     ("create", "PAS Entity Model", ...) as plain positional arguments.
@@ -57,7 +57,7 @@
 // nodes. To keep every scenario genuinely red rather than accidentally
 // passing against already-shipped generic behavior, each such test relies on
 // at least one note (typically the link TARGET) being created through the
-// not-yet-existing `rk note create` — which is what must self-mint the
+// not-yet-existing `rk note add` — which is what must self-mint the
 // note's own canonical alias into its `aliases:` frontmatter (plan.md's
 // "load-bearing wiring" finding) for `[[slug]]` links elsewhere to ever
 // resolve a `dst_key` at all. A hand-authored SOURCE/linking note
@@ -75,7 +75,7 @@
 // choice"), reproduced here for readers, NOT referenced as Go symbols:
 // ─────────────────────────────────────────────────────────────────────────
 //
-//	rk note create <title> [--description D] [--stage S] [--tag T]...
+//	rk note add <title> [--description D] [--stage S] [--tag T]...
 //	                        [--alias A]... [--slug SLUG] [--dir SUBDIR]
 //	                        [--body TEXT] [--type TYPE] [--author A]
 //	  -> writes notes/<slug-or-override>.md (or notes/<dir>/<slug>.md);
@@ -135,13 +135,13 @@ func runNote(t *testing.T, vault string, args ...string) (stdout, stderr string,
 // TS-1 (AC-1/AC-2/AC-8): fresh create, slug filename, round-trip.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_SlugFilenameAndRoundTrip(t *testing.T) {
+func TestNoteAdd_SlugFilenameAndRoundTrip(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "PAS Entity Model", "--json")
+	out, stderr, err := runNote(t, vault, "add", "PAS Entity Model", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 
 	var res map[string]any
@@ -182,13 +182,13 @@ func TestNoteCreate_SlugFilenameAndRoundTrip(t *testing.T) {
 // resolves by its unchanged `id:` after reconcile.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_FilenameNotIdentity(t *testing.T) {
+func TestNoteAdd_FilenameNotIdentity(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "PAS Entity Model", "--json")
+	out, stderr, err := runNote(t, vault, "add", "PAS Entity Model", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -227,12 +227,12 @@ func TestNoteLinks_BodyWikilinkReferencesEdge(t *testing.T) {
 	aID := node.Mint()
 	writeTestNode(t, vault, "notes/note-a.md", aID, "note", "See [[note-b]] for details.")
 
-	// Note B must be created via `rk note create`, which must self-mint the
+	// Note B must be created via `rk note add`, which must self-mint the
 	// slug "note-b" into its own aliases: line -- absent that, dst_key can
 	// never resolve.
-	out, stderr, err := runNote(t, vault, "create", "Note B", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Note B", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -250,7 +250,7 @@ func TestNoteLinks_BodyWikilinkReferencesEdge(t *testing.T) {
 		t.Fatalf("expected exactly 1 references edge, got %d: %v", len(rows), rows)
 	}
 	if rows[0]["dst_key"] == nil || rows[0]["dst_key"] == "" {
-		t.Errorf("dst_key = %v, want resolved to note B's node_key (rk note create must self-mint its own alias)", rows[0]["dst_key"])
+		t.Errorf("dst_key = %v, want resolved to note B's node_key (rk note add must self-mint its own alias)", rows[0]["dst_key"])
 	}
 }
 
@@ -266,9 +266,9 @@ func TestNoteLinks_TypedEdgeFromRefProp(t *testing.T) {
 	aID := node.Mint()
 	writeTestNode(t, vault, "notes/note-a.md", aID, "note", "Note A body.", `depends: "[[note-b]]"`)
 
-	out, stderr, err := runNote(t, vault, "create", "Note B", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Note B", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -289,7 +289,7 @@ func TestNoteLinks_TypedEdgeFromRefProp(t *testing.T) {
 		t.Errorf("rel = %v, want depends (not references)", rows[0]["rel"])
 	}
 	if rows[0]["dst_key"] == nil || rows[0]["dst_key"] == "" {
-		t.Errorf("dst_key = %v, want resolved (rk note create must self-mint note B's alias)", rows[0]["dst_key"])
+		t.Errorf("dst_key = %v, want resolved (rk note add must self-mint note B's alias)", rows[0]["dst_key"])
 	}
 }
 
@@ -302,9 +302,9 @@ func TestNoteBacklinks_IndexDerivedNotStored(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	outB, stderrB, errB := runNote(t, vault, "create", "Note B", "--json")
+	outB, stderrB, errB := runNote(t, vault, "add", "Note B", "--json")
 	if errB != nil {
-		t.Fatalf("rk note create Note B: %v\nstderr: %s", errB, stderrB)
+		t.Fatalf("rk note add Note B: %v\nstderr: %s", errB, stderrB)
 	}
 	var resB map[string]any
 	mustDecodeJSON(t, outB, &resB)
@@ -358,9 +358,9 @@ func TestNoteLink_DanglingResolvesLater(t *testing.T) {
 		t.Fatalf("expected 1 dangling edge before the target note exists, got %v", rowsBefore)
 	}
 
-	out, stderr, err := runNote(t, vault, "create", "Not Yet Created", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Not Yet Created", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -388,9 +388,9 @@ func TestNoteRename_RetainsOldAlias_FlowList(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "Old Title", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Old Title", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -502,13 +502,13 @@ func TestNoteRename_RetainsOldAlias_BlockList(t *testing.T) {
 // absent from Props.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_NoDescriptionSucceeds(t *testing.T) {
+func TestNoteAdd_NoDescriptionSucceeds(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "Some Title", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Some Title", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -527,11 +527,11 @@ func TestNoteCreate_NoDescriptionSucceeds(t *testing.T) {
 // TS-10 (AC-12/EC-5): an invalid --stage value is rejected at the CLI layer.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_InvalidStageRejected(t *testing.T) {
+func TestNoteAdd_InvalidStageRejected(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	_, stderr, err := runNote(t, vault, "create", "T", "--stage", "mature", "--json")
+	_, stderr, err := runNote(t, vault, "add", "T", "--stage", "mature", "--json")
 	if err == nil {
 		t.Fatal("expected an error for an invalid --stage value, got nil")
 	}
@@ -547,13 +547,13 @@ func TestNoteCreate_InvalidStageRejected(t *testing.T) {
 // after a hand-edit outside the tool.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_NoTimestampField(t *testing.T) {
+func TestNoteAdd_NoTimestampField(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "Timestamp Check", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Timestamp Check", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -593,9 +593,9 @@ func TestNoteLinks_PipeSyntaxStripped(t *testing.T) {
 	aID := node.Mint()
 	writeTestNode(t, vault, "notes/note-a.md", aID, "note", "See [[note-b|Note B's Nicer Title]] for more.")
 
-	out, stderr, err := runNote(t, vault, "create", "Note B", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Note B", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -633,9 +633,9 @@ func TestNoteLinks_RawULIDResolvesInReckon(t *testing.T) {
 	// Note B: created via the tool, filed under its slug. Its own aliases:
 	// will NOT list its ULID (the tool self-mints only the slug) -- the
 	// documented per-note escape hatch (AC-10) is opt-in, not automatic.
-	out, stderr, err := runNote(t, vault, "create", "Note B", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Note B", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
@@ -670,14 +670,14 @@ func TestNoteLinks_RawULIDResolvesInReckon(t *testing.T) {
 // TS-14 (EC-9): an empty or invalid-slug title is rejected, no file written.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_EmptyOrInvalidSlugRejected(t *testing.T) {
+func TestNoteAdd_EmptyOrInvalidSlugRejected(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
 	for _, title := range []string{"!!!", ""} {
 		t.Run(fmt.Sprintf("title=%q", title), func(t *testing.T) {
 			resetCLIFlags()
-			_, stderr, err := runNote(t, vault, "create", title, "--json")
+			_, stderr, err := runNote(t, vault, "add", title, "--json")
 			if err == nil {
 				t.Fatalf("expected an error for title %q (produces an empty/invalid slug), got nil", title)
 			}
@@ -697,11 +697,11 @@ func TestNoteCreate_EmptyOrInvalidSlugRejected(t *testing.T) {
 // TS-15 (EC-10): a title that slugifies to the reserved "index" is rejected.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_ReservedIndexSlugRejected(t *testing.T) {
+func TestNoteAdd_ReservedIndexSlugRejected(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	_, stderr, err := runNote(t, vault, "create", "Index", "--json")
+	_, stderr, err := runNote(t, vault, "add", "Index", "--json")
 	if err == nil {
 		t.Fatal("expected an error for a title that slugifies to the reserved 'index', got nil")
 	}
@@ -723,17 +723,17 @@ func TestNoteIndex_GeneratesDeterministicCatalog(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out1, stderr1, err1 := runNote(t, vault, "create", "Alpha Note", "--description", "First note.", "--json")
+	out1, stderr1, err1 := runNote(t, vault, "add", "Alpha Note", "--description", "First note.", "--json")
 	if err1 != nil {
-		t.Fatalf("rk note create Alpha: %v\nstderr: %s", err1, stderr1)
+		t.Fatalf("rk note add Alpha: %v\nstderr: %s", err1, stderr1)
 	}
 	var res1 map[string]any
 	mustDecodeJSON(t, out1, &res1)
 	resetCLIFlags()
 
-	out2, stderr2, err2 := runNote(t, vault, "create", "Beta Note", "--description", "Second note.", "--json")
+	out2, stderr2, err2 := runNote(t, vault, "add", "Beta Note", "--description", "Second note.", "--json")
 	if err2 != nil {
-		t.Fatalf("rk note create Beta: %v\nstderr: %s", err2, stderr2)
+		t.Fatalf("rk note add Beta: %v\nstderr: %s", err2, stderr2)
 	}
 	var res2 map[string]any
 	mustDecodeJSON(t, out2, &res2)
@@ -767,19 +767,19 @@ func TestNoteIndex_GeneratesDeterministicCatalog(t *testing.T) {
 // hatch.
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestNoteCreate_DuplicateSlugRejected(t *testing.T) {
+func TestNoteAdd_DuplicateSlugRejected(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "Duplicate Example", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Duplicate Example", "--json")
 	if err != nil {
-		t.Fatalf("rk note create (first): %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add (first): %v\nstderr: %s", err, stderr)
 	}
 	var res map[string]any
 	mustDecodeJSON(t, out, &res)
 	resetCLIFlags()
 
-	_, stderr2, err2 := runNote(t, vault, "create", "Duplicate Example", "--json")
+	_, stderr2, err2 := runNote(t, vault, "add", "Duplicate Example", "--json")
 	if err2 == nil {
 		t.Fatal("expected the second create with a colliding slug to be rejected, got nil")
 	}
@@ -789,9 +789,9 @@ func TestNoteCreate_DuplicateSlugRejected(t *testing.T) {
 	}
 	resetCLIFlags()
 
-	out3, stderr3, err3 := runNote(t, vault, "create", "Duplicate Example", "--slug", "duplicate-example-2", "--json")
+	out3, stderr3, err3 := runNote(t, vault, "add", "Duplicate Example", "--slug", "duplicate-example-2", "--json")
 	if err3 != nil {
-		t.Fatalf("rk note create --slug override: %v\nstderr: %s", err3, stderr3)
+		t.Fatalf("rk note add --slug override: %v\nstderr: %s", err3, stderr3)
 	}
 	var res3 map[string]any
 	mustDecodeJSON(t, out3, &res3)
@@ -809,17 +809,17 @@ func TestNoteRename_NewSlugCollisionRejected(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	outA, stderrA, errA := runNote(t, vault, "create", "Note A", "--json")
+	outA, stderrA, errA := runNote(t, vault, "add", "Note A", "--json")
 	if errA != nil {
-		t.Fatalf("rk note create A: %v\nstderr: %s", errA, stderrA)
+		t.Fatalf("rk note add A: %v\nstderr: %s", errA, stderrA)
 	}
 	var resA map[string]any
 	mustDecodeJSON(t, outA, &resA)
 	resetCLIFlags()
 
-	outB, stderrB, errB := runNote(t, vault, "create", "Note B", "--json")
+	outB, stderrB, errB := runNote(t, vault, "add", "Note B", "--json")
 	if errB != nil {
-		t.Fatalf("rk note create B: %v\nstderr: %s", errB, stderrB)
+		t.Fatalf("rk note add B: %v\nstderr: %s", errB, stderrB)
 	}
 	var resB map[string]any
 	mustDecodeJSON(t, outB, &resB)
@@ -847,18 +847,18 @@ func TestNoteShow_ForwardAndBacklinks(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	outB, stderrB, errB := runNote(t, vault, "create", "Note B", "--json")
+	outB, stderrB, errB := runNote(t, vault, "add", "Note B", "--json")
 	if errB != nil {
-		t.Fatalf("rk note create B: %v\nstderr: %s", errB, stderrB)
+		t.Fatalf("rk note add B: %v\nstderr: %s", errB, stderrB)
 	}
 	var resB map[string]any
 	mustDecodeJSON(t, outB, &resB)
 	bID, _ := resB["id"].(string)
 	resetCLIFlags()
 
-	outA, stderrA, errA := runNote(t, vault, "create", "Note A", "--body", "See [[note-b]].", "--json")
+	outA, stderrA, errA := runNote(t, vault, "add", "Note A", "--body", "See [[note-b]].", "--json")
 	if errA != nil {
-		t.Fatalf("rk note create A: %v\nstderr: %s", errA, stderrA)
+		t.Fatalf("rk note add A: %v\nstderr: %s", errA, stderrA)
 	}
 	var resA map[string]any
 	mustDecodeJSON(t, outA, &resA)
@@ -924,18 +924,18 @@ func TestNote_CreateIndexQuery_EndToEnd(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	outTarget, stderrTarget, errTarget := runNote(t, vault, "create", "Target Note", "--json")
+	outTarget, stderrTarget, errTarget := runNote(t, vault, "add", "Target Note", "--json")
 	if errTarget != nil {
-		t.Fatalf("rk note create target: %v\nstderr: %s", errTarget, stderrTarget)
+		t.Fatalf("rk note add target: %v\nstderr: %s", errTarget, stderrTarget)
 	}
 	var resTarget map[string]any
 	mustDecodeJSON(t, outTarget, &resTarget)
 	targetID, _ := resTarget["id"].(string)
 	resetCLIFlags()
 
-	outSource, stderrSource, errSource := runNote(t, vault, "create", "Source Note", "--body", "Linked: [[target-note]].", "--json")
+	outSource, stderrSource, errSource := runNote(t, vault, "add", "Source Note", "--body", "Linked: [[target-note]].", "--json")
 	if errSource != nil {
-		t.Fatalf("rk note create source: %v\nstderr: %s", errSource, stderrSource)
+		t.Fatalf("rk note add source: %v\nstderr: %s", errSource, stderrSource)
 	}
 	var resSource map[string]any
 	mustDecodeJSON(t, outSource, &resSource)
@@ -972,8 +972,8 @@ func TestNoteIndex_SkipsHandAuthored(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	if _, stderr, err := runNote(t, vault, "create", "Some Note", "--json"); err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+	if _, stderr, err := runNote(t, vault, "add", "Some Note", "--json"); err != nil {
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
 
@@ -1013,9 +1013,9 @@ func TestNoteIndex_PrunesStaleGenerated(t *testing.T) {
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
 
-	out, stderr, err := runNote(t, vault, "create", "Sub Note", "--dir", "sub", "--json")
+	out, stderr, err := runNote(t, vault, "add", "Sub Note", "--dir", "sub", "--json")
 	if err != nil {
-		t.Fatalf("rk note create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("rk note add: %v\nstderr: %s", err, stderr)
 	}
 	var created map[string]any
 	mustDecodeJSON(t, out, &created)

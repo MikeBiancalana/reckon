@@ -1,6 +1,7 @@
 package checklist
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -26,6 +27,9 @@ func (s *Service) CreateTemplate(name string, items []string) (*Template, error)
 	if err == nil && existing != nil {
 		return nil, fmt.Errorf("checklist template %q already exists", name)
 	}
+	if err != nil && !errors.Is(err, ErrTemplateNotFound) {
+		return nil, fmt.Errorf("check duplicate template name %q: %w", name, err)
+	}
 
 	tpl := NewTemplate(name)
 	for i, text := range items {
@@ -39,19 +43,32 @@ func (s *Service) CreateTemplate(name string, items []string) (*Template, error)
 	return tpl, nil
 }
 
-// GetTemplate retrieves a template by name or ID.
+// GetTemplate retrieves a template by name or ID. Both lookups are performed:
+// if they identify different records, the ref is ambiguous and no template is
+// returned rather than silently preferring the name match.
 func (s *Service) GetTemplate(nameOrID string) (*Template, error) {
-	// Try by name first
-	tpl, err := s.repo.GetTemplateByName(nameOrID)
-	if err == nil {
-		return tpl, nil
+	byName, nameErr := s.repo.GetTemplateByName(nameOrID)
+	byID, idErr := s.repo.GetTemplateByID(nameOrID)
+	if nameErr != nil && !errors.Is(nameErr, ErrTemplateNotFound) {
+		return nil, fmt.Errorf("lookup checklist template by name %q: %w", nameOrID, nameErr)
 	}
-	// Fall back to ID
-	tpl, err = s.repo.GetTemplateByID(nameOrID)
-	if err != nil {
-		return nil, fmt.Errorf("checklist template %q not found", nameOrID)
+	if idErr != nil && !errors.Is(idErr, ErrTemplateNotFound) {
+		return nil, fmt.Errorf("lookup checklist template by ID %q: %w", nameOrID, idErr)
 	}
-	return tpl, nil
+	switch {
+	case nameErr == nil && idErr == nil:
+		if byName.ID != byID.ID {
+			return nil, fmt.Errorf("checklist ref %q is ambiguous: name matches template %q (%s), ID matches template %q (%s)",
+				nameOrID, byName.Name, byName.ID, byID.Name, byID.ID)
+		}
+		return byID, nil
+	case nameErr == nil:
+		return byName, nil
+	case idErr == nil:
+		return byID, nil
+	default:
+		return nil, newTemplateNotFoundError(nameOrID)
+	}
 }
 
 // ListTemplates returns all templates.
@@ -59,13 +76,59 @@ func (s *Service) ListTemplates() ([]*Template, error) {
 	return s.repo.ListTemplates()
 }
 
-// DeleteTemplate deletes a template (and all associated runs) by name or ID.
+// UpdateTemplate atomically renames a template and/or replaces its items.
+// A nil newName leaves the name unchanged; nil items leaves the items
+// unchanged. Existing runs are snapshots and are not rewritten.
+func (s *Service) UpdateTemplate(nameOrID string, newName *string, items []string) (*Template, error) {
+	tpl, err := s.GetTemplate(nameOrID)
+	if err != nil {
+		return nil, err
+	}
+	if newName != nil {
+		if *newName == "" {
+			return nil, fmt.Errorf("template name cannot be empty")
+		}
+		existing, lookupErr := s.repo.GetTemplateByName(*newName)
+		if lookupErr == nil && existing != nil && existing.ID != tpl.ID {
+			return nil, fmt.Errorf("checklist template %q already exists", *newName)
+		}
+		if lookupErr != nil && !errors.Is(lookupErr, ErrTemplateNotFound) {
+			return nil, fmt.Errorf("check duplicate template name %q: %w", *newName, lookupErr)
+		}
+		tpl.Name = *newName
+	}
+	if items != nil {
+		if len(items) == 0 {
+			return nil, fmt.Errorf("at least one item required")
+		}
+		updated := make([]TemplateItem, len(items))
+		for i, text := range items {
+			updated[i] = *NewTemplateItem(tpl.ID, text, i)
+		}
+		tpl.Items = updated
+	}
+	tpl.UpdatedAt = time.Now()
+	if err := s.repo.SaveTemplate(tpl); err != nil {
+		return nil, fmt.Errorf("failed to update template: %w", err)
+	}
+	return tpl, nil
+}
+
+// DeleteTemplate resolves a template once by name or ID, then deletes it (and
+// all associated runs) by immutable ID.
 func (s *Service) DeleteTemplate(nameOrID string) error {
 	tpl, err := s.GetTemplate(nameOrID)
 	if err != nil {
 		return err
 	}
-	return s.repo.DeleteTemplate(tpl.ID)
+	return s.DeleteTemplateByID(tpl.ID)
+}
+
+// DeleteTemplateByID deletes an already-resolved template by immutable ID. It
+// deliberately performs no second name/ID resolution, which could otherwise
+// reinterpret the ID as another template's name.
+func (s *Service) DeleteTemplateByID(id string) error {
+	return s.repo.DeleteTemplate(id)
 }
 
 // AddTemplateItem appends a new item to a template.

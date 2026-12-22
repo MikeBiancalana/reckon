@@ -1,4 +1,4 @@
-// Package cli — tests for `rk checklist` (create/list/start/check/status/
+// Package cli — tests for `rk checklist` (add/list/start/check/status/
 // reset/abandon). Every test drives RootCmd.Execute() exactly the way
 // index_test.go and todo_test.go drive their own commands: SetOut/SetErr,
 // SetArgs, Execute, then assert on captured stdout/stderr or JSON-decoded
@@ -55,12 +55,12 @@ func runChecklist(t *testing.T, args ...string) (stdout, stderr string, err erro
 // create
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestChecklistCreate_Basic(t *testing.T) {
+func TestChecklistAdd_Basic(t *testing.T) {
 	setupChecklistEnv(t)
 
-	out, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b", "--json")
+	out, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b", "--json")
 	if err != nil {
-		t.Fatalf("checklist create: %v\nstderr: %s", err, stderr)
+		t.Fatalf("checklist add: %v\nstderr: %s", err, stderr)
 	}
 
 	var tpl checklist.Template
@@ -79,15 +79,15 @@ func TestChecklistCreate_Basic(t *testing.T) {
 	}
 }
 
-func TestChecklistCreate_DuplicateName(t *testing.T) {
+func TestChecklistAdd_DuplicateName(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("first create: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
 
-	_, stderr, err := runChecklist(t, "create", "foo", "--item", "a")
+	_, stderr, err := runChecklist(t, "add", "foo", "--item", "a")
 	if err == nil {
 		t.Fatal("expected an error creating a duplicate template, got nil")
 	}
@@ -97,10 +97,10 @@ func TestChecklistCreate_DuplicateName(t *testing.T) {
 	}
 }
 
-func TestChecklistCreate_EmptyName(t *testing.T) {
+func TestChecklistAdd_EmptyName(t *testing.T) {
 	setupChecklistEnv(t)
 
-	_, stderr, err := runChecklist(t, "create", "", "--item", "a")
+	_, stderr, err := runChecklist(t, "add", "", "--item", "a")
 	if err == nil {
 		t.Fatal("expected an error for an empty template name, got nil")
 	}
@@ -110,7 +110,7 @@ func TestChecklistCreate_EmptyName(t *testing.T) {
 	}
 }
 
-func TestChecklistCreate_ItemsFile(t *testing.T) {
+func TestChecklistAdd_ItemsFile(t *testing.T) {
 	setupChecklistEnv(t)
 
 	dir := t.TempDir()
@@ -119,9 +119,9 @@ func TestChecklistCreate_ItemsFile(t *testing.T) {
 		t.Fatalf("write items file: %v", err)
 	}
 
-	out, stderr, err := runChecklist(t, "create", "foo", "--items-file", itemsPath, "--json")
+	out, stderr, err := runChecklist(t, "add", "foo", "--items-file", itemsPath, "--json")
 	if err != nil {
-		t.Fatalf("checklist create --items-file: %v\nstderr: %s", err, stderr)
+		t.Fatalf("checklist add --items-file: %v\nstderr: %s", err, stderr)
 	}
 
 	var tpl checklist.Template
@@ -136,7 +136,7 @@ func TestChecklistCreate_ItemsFile(t *testing.T) {
 	}
 }
 
-func TestChecklistCreate_ItemsFileAndItemMutuallyExclusive(t *testing.T) {
+func TestChecklistAdd_ItemsFileAndItemMutuallyExclusive(t *testing.T) {
 	setupChecklistEnv(t)
 
 	dir := t.TempDir()
@@ -145,7 +145,7 @@ func TestChecklistCreate_ItemsFileAndItemMutuallyExclusive(t *testing.T) {
 		t.Fatalf("write items file: %v", err)
 	}
 
-	_, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--items-file", itemsPath)
+	_, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--items-file", itemsPath)
 	if err == nil {
 		t.Fatal("expected a mutual-exclusion error for --item + --items-file, got nil")
 	}
@@ -155,11 +155,11 @@ func TestChecklistCreate_ItemsFileAndItemMutuallyExclusive(t *testing.T) {
 	}
 }
 
-func TestChecklistCreate_NoItemsRejected(t *testing.T) {
+func TestChecklistAdd_NoItemsRejected(t *testing.T) {
 	setupChecklistEnv(t)
 
 	t.Run("no item flags at all", func(t *testing.T) {
-		_, stderr, err := runChecklist(t, "create", "foo")
+		_, stderr, err := runChecklist(t, "add", "foo")
 		if err == nil {
 			t.Fatal("expected an error creating a template with no items, got nil")
 		}
@@ -175,7 +175,7 @@ func TestChecklistCreate_NoItemsRejected(t *testing.T) {
 		if err := os.WriteFile(emptyPath, []byte("\n\n   \n"), 0o644); err != nil {
 			t.Fatalf("write empty items file: %v", err)
 		}
-		_, stderr, err := runChecklist(t, "create", "bar", "--items-file", emptyPath)
+		_, stderr, err := runChecklist(t, "add", "bar", "--items-file", emptyPath)
 		if err == nil {
 			t.Fatal("expected an error creating a template from an all-blank items file, got nil")
 		}
@@ -214,11 +214,11 @@ func TestChecklistList_Empty(t *testing.T) {
 func TestChecklistList_Templates(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
-	if _, stderr, err := runChecklist(t, "create", "bar", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "bar", "--item", "b"); err != nil {
 		t.Fatalf("create bar: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -244,7 +244,7 @@ func TestChecklistList_Templates(t *testing.T) {
 func TestChecklistList_RunsForTemplate(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -310,7 +310,7 @@ func TestChecklistList_RunsForTemplate(t *testing.T) {
 func TestChecklistStart_Fresh(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -337,7 +337,7 @@ func TestChecklistStart_Fresh(t *testing.T) {
 func TestChecklistStart_Resume(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -367,7 +367,7 @@ func TestChecklistStart_Resume(t *testing.T) {
 func TestChecklistStart_PrettyDistinguishesResume(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -406,7 +406,7 @@ func TestChecklistStart_UnknownTemplate(t *testing.T) {
 func TestChecklistStart_AfterCompletedRun(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -440,7 +440,7 @@ func TestChecklistStart_AfterCompletedRun(t *testing.T) {
 func TestChecklistCheck_MarksItem(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b", "--item", "c"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b", "--item", "c"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -469,7 +469,7 @@ func TestChecklistCheck_MarksItem(t *testing.T) {
 func TestChecklistCheck_TogglesOff(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -496,7 +496,7 @@ func TestChecklistCheck_TogglesOff(t *testing.T) {
 func TestChecklistCheck_OutOfRange(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b", "--item", "c"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b", "--item", "c"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -518,7 +518,7 @@ func TestChecklistCheck_OutOfRange(t *testing.T) {
 func TestChecklistCheck_NoActiveRun(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -536,7 +536,7 @@ func TestChecklistCheck_NoActiveRun(t *testing.T) {
 func TestChecklistCheck_AutoCompletes(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -568,7 +568,7 @@ func TestChecklistCheck_AutoCompletes(t *testing.T) {
 func TestChecklistCheck_BadPositionArg(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -594,7 +594,7 @@ func TestChecklistCheck_BadPositionArg(t *testing.T) {
 func TestChecklistStatus_Active(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b", "--item", "c"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b", "--item", "c"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -633,7 +633,7 @@ func TestChecklistStatus_Active(t *testing.T) {
 func TestChecklistStatus_NoRun(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -655,7 +655,7 @@ func TestChecklistStatus_NoRun(t *testing.T) {
 func TestChecklistReset_WithActiveRun(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -707,7 +707,7 @@ func TestChecklistReset_WithActiveRun(t *testing.T) {
 func TestChecklistReset_NoActiveRun(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -733,7 +733,7 @@ func TestChecklistReset_NoActiveRun(t *testing.T) {
 func TestChecklistAbandon_WithActiveRun(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -766,7 +766,7 @@ func TestChecklistAbandon_WithActiveRun(t *testing.T) {
 func TestChecklistAbandon_NoActiveRun(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -786,24 +786,24 @@ func TestChecklistAbandon_NoActiveRun(t *testing.T) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // TestChecklistJSON_MatchesModelTags checks that --json output for both a
-// single-object verb (create) and a run verb (start) is flat JSON keyed by
+// single-object verb (add) and a run verb (start) is flat JSON keyed by
 // internal/checklist's own model tags, not some CLI-local wrapper shape.
 func TestChecklistJSON_MatchesModelTags(t *testing.T) {
 	setupChecklistEnv(t)
 
-	outCreate, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--json")
+	outAdd, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--json")
 	if err != nil {
-		t.Fatalf("checklist create foo: %v\nstderr: %s", err, stderr)
+		t.Fatalf("checklist add foo: %v\nstderr: %s", err, stderr)
 	}
 	var tplMap map[string]any
-	mustDecodeJSON(t, outCreate, &tplMap)
+	mustDecodeJSON(t, outAdd, &tplMap)
 	for _, key := range []string{"id", "name", "items", "created_at", "updated_at"} {
 		if _, ok := tplMap[key]; !ok {
 			t.Errorf("create --json output missing model-tagged key %q: %v", key, tplMap)
 		}
 	}
 	var tpl checklist.Template
-	mustDecodeJSON(t, outCreate, &tpl)
+	mustDecodeJSON(t, outAdd, &tpl)
 	if tpl.Name != "foo" {
 		t.Errorf("decoded Template.Name = %q, want foo", tpl.Name)
 	}
@@ -833,7 +833,7 @@ func TestChecklistJSON_MatchesModelTags(t *testing.T) {
 func TestChecklistJSON_NdjsonMutuallyExclusive(t *testing.T) {
 	setupChecklistEnv(t)
 
-	_, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--json", "--ndjson")
+	_, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--json", "--ndjson")
 	if err == nil {
 		t.Fatal("expected a mutually-exclusive error for --json + --ndjson, got nil")
 	}
@@ -879,7 +879,7 @@ func TestChecklistHelp_DocumentsLimitation(t *testing.T) {
 func TestResolveChecklistRun_FreshThenResume(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -921,7 +921,7 @@ func TestResolveChecklistRun_FreshThenResume(t *testing.T) {
 func TestMakeToggleFunc_PersistsLive(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -987,7 +987,7 @@ func TestMakeToggleFunc_PersistsLive(t *testing.T) {
 func TestMakeToggleFunc_Completion(t *testing.T) {
 	setupChecklistEnv(t)
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a", "--item", "b"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a", "--item", "b"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -1076,7 +1076,7 @@ func TestChecklistRun_GuardNonTTY(t *testing.T) {
 	})
 	isInteractive = func() bool { return false }
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
@@ -1107,7 +1107,7 @@ func TestChecklistRun_GuardNoInputFlag(t *testing.T) {
 	})
 	isInteractive = func() bool { return true }
 
-	if _, stderr, err := runChecklist(t, "create", "foo", "--item", "a"); err != nil {
+	if _, stderr, err := runChecklist(t, "add", "foo", "--item", "a"); err != nil {
 		t.Fatalf("create foo: %v\nstderr: %s", err, stderr)
 	}
 	resetCLIFlags()
