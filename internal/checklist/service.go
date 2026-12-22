@@ -59,6 +59,41 @@ func (s *Service) ListTemplates() ([]*Template, error) {
 	return s.repo.ListTemplates()
 }
 
+// UpdateTemplate atomically renames a template and/or replaces its items.
+// A nil newName leaves the name unchanged; nil items leaves the items
+// unchanged. Existing runs are snapshots and are not rewritten.
+func (s *Service) UpdateTemplate(nameOrID string, newName *string, items []string) (*Template, error) {
+	tpl, err := s.GetTemplate(nameOrID)
+	if err != nil {
+		return nil, err
+	}
+	if newName != nil {
+		if *newName == "" {
+			return nil, fmt.Errorf("template name cannot be empty")
+		}
+		existing, lookupErr := s.repo.GetTemplateByName(*newName)
+		if lookupErr == nil && existing != nil && existing.ID != tpl.ID {
+			return nil, fmt.Errorf("checklist template %q already exists", *newName)
+		}
+		tpl.Name = *newName
+	}
+	if items != nil {
+		if len(items) == 0 {
+			return nil, fmt.Errorf("at least one item required")
+		}
+		updated := make([]TemplateItem, len(items))
+		for i, text := range items {
+			updated[i] = *NewTemplateItem(tpl.ID, text, i)
+		}
+		tpl.Items = updated
+	}
+	tpl.UpdatedAt = time.Now()
+	if err := s.repo.SaveTemplate(tpl); err != nil {
+		return nil, fmt.Errorf("failed to update template: %w", err)
+	}
+	return tpl, nil
+}
+
 // DeleteTemplate deletes a template (and all associated runs) by name or ID.
 func (s *Service) DeleteTemplate(nameOrID string) error {
 	tpl, err := s.GetTemplate(nameOrID)

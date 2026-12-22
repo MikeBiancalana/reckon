@@ -20,6 +20,7 @@ import (
 // ─────────────────────────────────────────────────────────────────────────────
 
 var (
+	checklistNameFlag      string
 	checklistItemFlag      []string
 	checklistItemsFileFlag string
 	checklistAllFlag       bool
@@ -27,13 +28,14 @@ var (
 
 // resetChecklistFlags restores checklist flag variables to their defaults and
 // clears the pflag Changed state on whichever of these flags are registered
-// on cmd (create/list each register a different subset). Mirrors todo.go's
+// on cmd (add/list/edit each register a different subset). Mirrors todo.go's
 // resetTodoFlags.
 func resetChecklistFlags(cmd *cobra.Command) {
+	checklistNameFlag = ""
 	checklistItemFlag = nil
 	checklistItemsFileFlag = ""
 	checklistAllFlag = false
-	for _, name := range []string{"item", "items-file", "all"} {
+	for _, name := range []string{"name", "item", "items-file", "all"} {
 		if fl := cmd.Flags().Lookup(name); fl != nil {
 			fl.Changed = false
 		}
@@ -44,13 +46,12 @@ func resetChecklistFlags(cmd *cobra.Command) {
 // Commands
 // ─────────────────────────────────────────────────────────────────────────────
 
-// checklistCmd is the parent for the checklist template/run family
-// (create/list/start/check/status/reset/abandon).
+// checklistCmd is the parent for the checklist template/run family.
 var checklistCmd = &cobra.Command{
 	Use:   "checklist",
 	Short: "Manage reusable checklist templates and their runs",
-	Long: "Create checklist templates and track runs through them " +
-		"(create/list/start/check/status/reset/abandon).\n\n" +
+	Long: "Add, list, show, edit, and delete checklist templates, and track runs through them " +
+		"(add/list/show/edit/delete/start/check/status/reset/abandon/run).\n\n" +
 		"Checklist template/run state lives only in the local operational " +
 		"database (~/.reckon/reckon.db). It is not vault-native, is never " +
 		"git-synced, and has no text file as its source of truth. rk index's " +
@@ -58,12 +59,12 @@ var checklistCmd = &cobra.Command{
 		"or a new machine starts with no checklist state at all.",
 }
 
-var checklistCreateCmd = &cobra.Command{
-	Use:          "create <name>",
-	Short:        "Create a new checklist template",
+var checklistAddCmd = &cobra.Command{
+	Use:          "add <name>",
+	Short:        "Add a new checklist template",
 	SilenceUsage: true,
 	Args:         cobra.ExactArgs(1),
-	RunE:         runChecklistCreateE,
+	RunE:         runChecklistAddE,
 }
 
 var checklistListCmd = &cobra.Command{
@@ -72,6 +73,30 @@ var checklistListCmd = &cobra.Command{
 	SilenceUsage: true,
 	Args:         cobra.MaximumNArgs(1),
 	RunE:         runChecklistListE,
+}
+
+var checklistShowCmd = &cobra.Command{
+	Use:          "show <template>",
+	Short:        "Show a checklist template's details",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runChecklistShowE,
+}
+
+var checklistEditCmd = &cobra.Command{
+	Use:          "edit <template> [flags]",
+	Short:        "Rename a checklist template or replace its items",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runChecklistEditE,
+}
+
+var checklistDeleteCmd = &cobra.Command{
+	Use:          "delete <template>",
+	Short:        "Delete a checklist template and its runs",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runChecklistDeleteE,
 }
 
 var checklistStartCmd = &cobra.Command{
@@ -114,23 +139,59 @@ var checklistAbandonCmd = &cobra.Command{
 	RunE:         runChecklistAbandonE,
 }
 
+func registerChecklistAddFlags(cmd *cobra.Command) {
+	flags := cmd.Flags()
+	flags.StringArrayVar(&checklistItemFlag, "item", nil, "Checklist item text (repeatable)")
+	flags.StringVar(&checklistItemsFileFlag, "items-file", "", "Path to a file with one item per line")
+}
+
+func registerChecklistEditFlags(cmd *cobra.Command) {
+	flags := cmd.Flags()
+	flags.StringVar(&checklistNameFlag, "name", "", "Rename the template")
+	flags.StringArrayVar(&checklistItemFlag, "item", nil, "Replace all items (repeatable)")
+	flags.StringVar(&checklistItemsFileFlag, "items-file", "", "Replace all items from a file with one item per line")
+}
+
+// newChecklistCreateAlias keeps the old spelling as a hidden compatibility
+// command. Its warning goes to stderr so structured stdout stays clean.
+func newChecklistCreateAlias() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:          "create <name>",
+		Short:        "Add a checklist template (deprecated: use add)",
+		Hidden:       true,
+		SilenceUsage: true,
+		Args:         cobra.ExactArgs(1),
+		RunE:         runChecklistCreateAliasE,
+	}
+	registerChecklistAddFlags(cmd)
+	return cmd
+}
+
+func runChecklistCreateAliasE(cmd *cobra.Command, args []string) error {
+	fmt.Fprintln(cmd.ErrOrStderr(), "Command \"create\" is deprecated, use \"add\" instead")
+	return runChecklistAddE(cmd, args)
+}
+
 func init() {
-	cf := checklistCreateCmd.Flags()
-	cf.StringArrayVar(&checklistItemFlag, "item", nil, "Checklist item text (repeatable)")
-	cf.StringVar(&checklistItemsFileFlag, "items-file", "", "Path to a file with one item per line")
+	registerChecklistAddFlags(checklistAddCmd)
+	registerChecklistEditFlags(checklistEditCmd)
 
 	lf := checklistListCmd.Flags()
 	lf.BoolVar(&checklistAllFlag, "all", false, "Include completed/abandoned runs (only meaningful with a template argument)")
 
 	checklistCmd.AddCommand(
-		checklistCreateCmd,
+		checklistAddCmd,
 		checklistListCmd,
+		checklistShowCmd,
+		checklistEditCmd,
+		checklistDeleteCmd,
 		checklistStartCmd,
 		checklistCheckCmd,
 		checklistStatusCmd,
 		checklistResetCmd,
 		checklistAbandonCmd,
 		checklistRunCmd,
+		newChecklistCreateAlias(),
 	)
 }
 
@@ -169,7 +230,7 @@ func setupChecklistRun() (output.Mode, *checklist.Service, *storage.Database, er
 }
 
 // printChecklistResult prints res unless mode is Pretty and --quiet was set;
-// mutation verbs (create/start/check/reset/abandon) treat their Pretty
+// mutation verbs (add/edit/delete/start/check/reset/abandon) treat their Pretty
 // confirmation as suppressible noise.
 func printChecklistResult(cmd *cobra.Command, mode output.Mode, res any) error {
 	if mode == output.Pretty && quietFlag {
@@ -182,12 +243,12 @@ func printChecklistResult(cmd *cobra.Command, mode output.Mode, res any) error {
 // Result types
 // ─────────────────────────────────────────────────────────────────────────────
 
-// checklistTemplateResult wraps a created template so its model-tagged fields
+// checklistTemplateResult wraps an added template so its model-tagged fields
 // are promoted flat into JSON, with a human Pretty() alongside.
 type checklistTemplateResult struct{ *checklist.Template }
 
 func (r checklistTemplateResult) Pretty() string {
-	return fmt.Sprintf("checklist: created template %q (%d items)", r.Name, len(r.Items))
+	return fmt.Sprintf("checklist: added template %q (%d items)", r.Name, len(r.Items))
 }
 
 // checklistRunResult wraps a run for start/check/status/reset/abandon.
@@ -277,10 +338,10 @@ func toAny[T any](items []T) []any {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// create
+// add
 // ─────────────────────────────────────────────────────────────────────────────
 
-func runChecklistCreateE(cmd *cobra.Command, args []string) error {
+func runChecklistAddE(cmd *cobra.Command, args []string) error {
 	defer resetChecklistFlags(cmd)
 
 	name := args[0]
@@ -288,19 +349,19 @@ func runChecklistCreateE(cmd *cobra.Command, args []string) error {
 	itemsFile := checklistItemsFileFlag
 
 	if len(itemFlags) > 0 && itemsFile != "" {
-		return fmt.Errorf("checklist create: --item and --items-file are mutually exclusive")
+		return fmt.Errorf("checklist add: --item and --items-file are mutually exclusive")
 	}
 
 	items := itemFlags
 	if itemsFile != "" {
 		parsed, err := parseChecklistItemsFile(itemsFile)
 		if err != nil {
-			return fmt.Errorf("checklist create: %w", err)
+			return fmt.Errorf("checklist add: %w", err)
 		}
 		items = parsed
 	}
 	if len(items) == 0 {
-		return fmt.Errorf("checklist create: at least one item required")
+		return fmt.Errorf("checklist add: at least one item required")
 	}
 
 	mode, svc, db, err := setupChecklistRun()
@@ -311,7 +372,7 @@ func runChecklistCreateE(cmd *cobra.Command, args []string) error {
 
 	tpl, err := svc.CreateTemplate(name, items)
 	if err != nil {
-		return fmt.Errorf("checklist create: %w", err)
+		return fmt.Errorf("checklist add: %w", err)
 	}
 
 	return printChecklistResult(cmd, mode, checklistTemplateResult{Template: tpl})
