@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"database/sql"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -522,6 +521,14 @@ func runNoteShowE(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("note show: load config: %w", err)
 	}
+	_, path, err := resolveNoteRef("note show", filepath.Join(cfg.VaultDir, "notes"), ref)
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		return fmt.Errorf("note show: no note found matching %q (not found)", ref)
+	}
+	loc := relTodoPath(cfg.VaultDir, path)
 
 	ix, err := index.Open(cfg)
 	if err != nil {
@@ -534,18 +541,36 @@ func runNoteShowE(cmd *cobra.Command, args []string) error {
 	}
 
 	db := ix.DB()
-	var id, typ, loc string
-	row := db.QueryRow(
-		`SELECT id, type, loc FROM nodes
-		 WHERE (ulid = ? OR EXISTS (SELECT 1 FROM aliases a WHERE a.alias = ? AND a.id = nodes.id))
-		   AND loc LIKE 'notes/%'
-		 LIMIT 1`, ref, ref)
-	if err := row.Scan(&id, &typ, &loc); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("note show: no note found matching %q (not found)", ref)
-		}
+	rows, err := db.Query("SELECT id, type FROM nodes WHERE loc = ?", loc)
+	if err != nil {
 		return fmt.Errorf("note show: query node: %w", err)
 	}
+	type indexedNote struct{ id, typ string }
+	var matches []indexedNote
+	for rows.Next() {
+		var match indexedNote
+		if err := rows.Scan(&match.id, &match.typ); err != nil {
+			rows.Close()
+			return fmt.Errorf("note show: scan node: %w", err)
+		}
+		matches = append(matches, match)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("note show: iterate nodes: %w", err)
+	}
+	rows.Close()
+	if len(matches) == 0 {
+		return fmt.Errorf("note show: no note found matching %q (not found)", ref)
+	}
+	if len(matches) > 1 {
+		ids := make([]string, len(matches))
+		for i, match := range matches {
+			ids[i] = match.id
+		}
+		return fmt.Errorf("note show: ambiguous indexed note at %s: %s", loc, strings.Join(ids, ", "))
+	}
+	id, typ := matches[0].id, matches[0].typ
 
 	props, err := loadProps(db, id)
 	if err != nil {
@@ -657,9 +682,9 @@ func runNoteRenameE(cmd *cobra.Command, args []string) error {
 	}
 
 	notesDir := filepath.Join(cfg.VaultDir, "notes")
-	n, path, err := findNoteByRefOrAlias(notesDir, ref)
+	n, path, err := resolveNoteRef("note rename", notesDir, ref)
 	if err != nil {
-		return fmt.Errorf("note rename: scan notes dir: %w", err)
+		return err
 	}
 	if n == nil {
 		return fmt.Errorf("note rename: no note found matching %q (not found)", ref)
@@ -733,10 +758,10 @@ func runNoteRenameE(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// findNoteByRefOrAlias walks notesDir recursively (skipping generated
-// index.md files) looking for a note whose ULID, filename slug, or alias
-// matches ref. Unparsable/CRLF files are skipped rather than aborting the
-// whole search (mirrors todo.go's findDurableTodoByRefOrAlias).
+// findNoteByRefOrAlias gathers every note whose ULID, filename slug, or alias
+// matches ref. Multiple distinct candidate paths produce an ambiguity error;
+// the caller never receives an arbitrary first match. Generated index.md files
+// and unparsable/CRLF files are skipped.
 func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 	// An empty ref would equal an id-less note's ULID or the base of notes/.md.
 	if ref == "" {
@@ -746,6 +771,11 @@ func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	type candidate struct {
+		n    *node.Node
+		path string
+	}
+	var candidates []candidate
 	for _, path := range files {
 		raw, err := os.ReadFile(path)
 		if err != nil || bytes.Contains(raw, []byte("\r\n")) {
@@ -756,11 +786,34 @@ func findNoteByRefOrAlias(notesDir, ref string) (*node.Node, string, error) {
 			continue
 		}
 		base := strings.TrimSuffix(filepath.Base(path), ".md")
-		if n.ULID == ref || base == ref || containsString(n.Aliases, ref) {
-			return n, path, nil
+		if (n.ULID != "" && n.ULID == ref) || base == ref || containsString(n.Aliases, ref) {
+			candidates = append(candidates, candidate{n: n, path: path})
 		}
 	}
+	if len(candidates) > 1 {
+		paths := make([]string, len(candidates))
+		for i, candidate := range candidates {
+			paths[i] = relTodoPath(filepath.Dir(notesDir), candidate.path)
+		}
+		return nil, "", fmt.Errorf("ambiguous ref %q matches multiple notes: %s", ref, strings.Join(paths, ", "))
+	}
+	if len(candidates) == 1 {
+		return candidates[0].n, candidates[0].path, nil
+	}
 	return nil, "", nil
+}
+
+// resolveNoteRef is the shared, ambiguity-checking entry point for every
+// note verb that accepts a ULID, filename slug, or alias.
+func resolveNoteRef(verb, notesDir, ref string) (*node.Node, string, error) {
+	if err := checkNoteRef(verb, ref); err != nil {
+		return nil, "", err
+	}
+	n, path, err := findNoteByRefOrAlias(notesDir, ref)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: %w", verb, err)
+	}
+	return n, path, nil
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

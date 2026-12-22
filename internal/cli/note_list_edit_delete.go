@@ -167,9 +167,9 @@ func runNoteEditE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("note edit: load config: %w", err)
 	}
 	notesDir := filepath.Join(cfg.VaultDir, "notes")
-	n, path, err := findNoteByRefOrAlias(notesDir, ref)
+	n, path, err := resolveNoteRef("note edit", notesDir, ref)
 	if err != nil {
-		return fmt.Errorf("note edit: scan notes dir: %w", err)
+		return err
 	}
 	if n == nil {
 		return fmt.Errorf("note edit: no note found matching %q (not found)", ref)
@@ -328,9 +328,9 @@ func runNoteDeleteE(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("note delete: load config: %w", err)
 	}
-	n, path, err := findNoteByRefOrAlias(filepath.Join(cfg.VaultDir, "notes"), ref)
+	n, path, err := resolveNoteRef("note delete", filepath.Join(cfg.VaultDir, "notes"), ref)
 	if err != nil {
-		return fmt.Errorf("note delete: scan notes dir: %w", err)
+		return err
 	}
 	if n == nil {
 		return fmt.Errorf("note delete: no note found matching %q (not found)", ref)

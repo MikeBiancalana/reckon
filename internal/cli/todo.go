@@ -948,26 +948,53 @@ func loadDurableTodoAt(verb, path string) (*node.Node, string, error) {
 	return n, path, nil
 }
 
-// findDurableTodoByRefOrAlias walks todos/*.md looking for a durable todo
-// (type "todo") whose ULID or alias matches ref. Unparsable/CRLF files are
-// skipped rather than aborting the whole search.
+// findDurableTodoByRefOrAlias gathers every durable todo whose ULID, alias,
+// or supported simple file stem matches ref. It never chooses between
+// duplicate identities: multiple candidate paths produce an ambiguity error.
+// Unparsable files are skipped; a matching CRLF file is refused after all
+// candidates have been checked for ambiguity.
 func findDurableTodoByRefOrAlias(verb, todosDir, ref string) (*node.Node, string, error) {
+	if ref == "" {
+		return nil, "", nil
+	}
 	matches, err := filepath.Glob(filepath.Join(todosDir, "*.md"))
 	if err != nil {
 		return nil, "", fmt.Errorf("%s: glob todos dir: %w", verb, err)
 	}
+	type candidate struct {
+		n    *node.Node
+		path string
+		crlf bool
+	}
+	var candidates []candidate
+	simpleFileStem := ref != "." && ref != ".." && !strings.ContainsRune(ref, filepath.Separator)
 	for _, path := range matches {
 		raw, err := os.ReadFile(path)
-		if err != nil || bytes.Contains(raw, []byte("\r\n")) {
+		if err != nil {
 			continue
 		}
+		crlf := bytes.Contains(raw, []byte("\r\n"))
 		n, err := node.Parse(raw)
 		if err != nil || n.Type != "todo" {
 			continue
 		}
-		if (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref) {
-			return n, path, nil
+		base := strings.TrimSuffix(filepath.Base(path), ".md")
+		if (n.ULID != "" && n.ULID == ref) || containsString(n.Aliases, ref) || (simpleFileStem && base == ref) {
+			candidates = append(candidates, candidate{n: n, path: path, crlf: crlf})
 		}
+	}
+	if len(candidates) > 1 {
+		paths := make([]string, len(candidates))
+		for i, candidate := range candidates {
+			paths[i] = relTodoPath(filepath.Dir(todosDir), candidate.path)
+		}
+		return nil, "", fmt.Errorf("%s: ambiguous ref %q matches multiple todos: %s", verb, ref, strings.Join(paths, ", "))
+	}
+	if len(candidates) == 1 {
+		if candidates[0].crlf {
+			return nil, "", fmt.Errorf("%s: CRLF line endings are not supported (reckon-vj55): %s", verb, candidates[0].path)
+		}
+		return candidates[0].n, candidates[0].path, nil
 	}
 	return nil, "", nil
 }
