@@ -186,8 +186,9 @@ type Database struct {
 
 // NewDatabase creates a new database connection and initializes the schema
 func NewDatabase(path string) (*Database, error) {
-	// Open database with WAL mode for better concurrent access
-	db, err := sql.Open("sqlite", path+"?_journal=WAL&_timeout=5000")
+	// DSN pragmas run whenever the driver opens a connection, so foreign-key
+	// enforcement does not depend on which pooled connection receives a write.
+	db, err := sql.Open("sqlite", path+"?_journal=WAL&_timeout=5000&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -195,11 +196,6 @@ func NewDatabase(path string) (*Database, error) {
 	// Test connection
 	if err := db.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping database: %w", err)
-	}
-
-	// Enable foreign keys (required for CASCADE to work)
-	if _, err := db.Exec("PRAGMA foreign_keys = ON"); err != nil {
-		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
 	}
 
 	// Initialize schema
