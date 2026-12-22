@@ -39,19 +39,26 @@ func (s *Service) CreateTemplate(name string, items []string) (*Template, error)
 	return tpl, nil
 }
 
-// GetTemplate retrieves a template by name or ID.
+// GetTemplate retrieves a template by name or ID. Both lookups are performed:
+// if they identify different records, the ref is ambiguous and no template is
+// returned rather than silently preferring the name match.
 func (s *Service) GetTemplate(nameOrID string) (*Template, error) {
-	// Try by name first
-	tpl, err := s.repo.GetTemplateByName(nameOrID)
-	if err == nil {
-		return tpl, nil
-	}
-	// Fall back to ID
-	tpl, err = s.repo.GetTemplateByID(nameOrID)
-	if err != nil {
+	byName, nameErr := s.repo.GetTemplateByName(nameOrID)
+	byID, idErr := s.repo.GetTemplateByID(nameOrID)
+	switch {
+	case nameErr == nil && idErr == nil:
+		if byName.ID != byID.ID {
+			return nil, fmt.Errorf("checklist ref %q is ambiguous: name matches template %q (%s), ID matches template %q (%s)",
+				nameOrID, byName.Name, byName.ID, byID.Name, byID.ID)
+		}
+		return byID, nil
+	case nameErr == nil:
+		return byName, nil
+	case idErr == nil:
+		return byID, nil
+	default:
 		return nil, fmt.Errorf("checklist template %q not found", nameOrID)
 	}
-	return tpl, nil
 }
 
 // ListTemplates returns all templates.
@@ -94,13 +101,21 @@ func (s *Service) UpdateTemplate(nameOrID string, newName *string, items []strin
 	return tpl, nil
 }
 
-// DeleteTemplate deletes a template (and all associated runs) by name or ID.
+// DeleteTemplate resolves a template once by name or ID, then deletes it (and
+// all associated runs) by immutable ID.
 func (s *Service) DeleteTemplate(nameOrID string) error {
 	tpl, err := s.GetTemplate(nameOrID)
 	if err != nil {
 		return err
 	}
-	return s.repo.DeleteTemplate(tpl.ID)
+	return s.DeleteTemplateByID(tpl.ID)
+}
+
+// DeleteTemplateByID deletes an already-resolved template by immutable ID. It
+// deliberately performs no second name/ID resolution, which could otherwise
+// reinterpret the ID as another template's name.
+func (s *Service) DeleteTemplateByID(id string) error {
+	return s.repo.DeleteTemplate(id)
 }
 
 // AddTemplateItem appends a new item to a template.

@@ -127,7 +127,7 @@ func runChecklistDeleteE(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("checklist delete: %w", err)
 	}
-	if err := svc.DeleteTemplate(tpl.ID); err != nil {
+	if err := svc.DeleteTemplateByID(tpl.ID); err != nil {
 		return fmt.Errorf("checklist delete: %w", err)
 	}
 	res := checklistDeleteResult{ID: tpl.ID, Name: tpl.Name}
