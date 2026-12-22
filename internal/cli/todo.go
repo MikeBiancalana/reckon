@@ -51,6 +51,7 @@ var (
 	todoListDurableFlag   bool
 	todoListEphemeralFlag bool
 	todoDoneEphemeralFlag bool
+	todoRefEphemeralFlag  bool
 	todoPriorityFlag      string
 	todoNoDeadlineFlag    bool
 	todoNoScheduledFlag   bool
@@ -76,6 +77,7 @@ func resetTodoFlags(cmd *cobra.Command) {
 	todoListDurableFlag = false
 	todoListEphemeralFlag = false
 	todoDoneEphemeralFlag = false
+	todoRefEphemeralFlag = false
 	todoPriorityFlag = ""
 	todoNoDeadlineFlag = false
 	todoNoScheduledFlag = false
@@ -92,11 +94,11 @@ func resetTodoFlags(cmd *cobra.Command) {
 // Commands
 // ─────────────────────────────────────────────────────────────────────────────
 
-// todoCmd is the parent for the durable+ephemeral todo family (add/list/done).
+// todoCmd is the parent for the durable+ephemeral todo family.
 var todoCmd = &cobra.Command{
 	Use:   "todo",
 	Short: "Manage todo items (durable and ephemeral)",
-	Long:  "Create, list, edit, and complete todo items. Durable todos live one-per-file under todos/<ULID>.md; ephemeral todos are checkbox lines in a shared todos/inbox.md container.",
+	Long:  "Add, list, show, edit, delete, and complete todo items. Durable todos live one-per-file under todos/<ULID>.md; ephemeral todos are checkbox lines in a shared todos/inbox.md container.",
 }
 
 var todoAddCmd = &cobra.Command{
@@ -113,6 +115,22 @@ var todoListCmd = &cobra.Command{
 	SilenceUsage: true,
 	Args:         cobra.NoArgs,
 	RunE:         runTodoListE,
+}
+
+var todoShowCmd = &cobra.Command{
+	Use:          "show <ref>",
+	Short:        "Show one todo's full details (durable ref/alias, or --ephemeral <index>)",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runTodoShowE,
+}
+
+var todoDeleteCmd = &cobra.Command{
+	Use:          "delete <ref>",
+	Short:        "Delete a todo (durable ref/alias, or --ephemeral <index>)",
+	SilenceUsage: true,
+	Args:         cobra.ExactArgs(1),
+	RunE:         runTodoDeleteE,
 }
 
 var todoDoneCmd = &cobra.Command{
@@ -150,9 +168,15 @@ func init() {
 	lf.BoolVar(&todoListDurableFlag, "durable", false, "Show only durable todos")
 	lf.BoolVar(&todoListEphemeralFlag, "ephemeral", false, "Show only ephemeral todos")
 
+	sf := todoShowCmd.Flags()
+	sf.BoolVar(&todoRefEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based line index")
+
 	df := todoDoneCmd.Flags()
 	df.BoolVar(&todoDoneEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based line index")
 	df.StringVar(&todoAuthorFlag, "author", "", "Author to record on a recurring rule's did:: audit entry (default: $RECKON_AUTHOR, $USER, or \"local\")")
+
+	deletef := todoDeleteCmd.Flags()
+	deletef.BoolVar(&todoRefEphemeralFlag, "ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based line index")
 
 	ef := todoEditCmd.Flags()
 	ef.StringVar(&todoDeadlineFlag, "deadline", "", "Set the deadline (YYYY-MM-DD)")
@@ -164,7 +188,7 @@ func init() {
 	ef.BoolVar(&todoNoPriorityFlag, "no-priority", false, "Remove the priority")
 	ef.BoolVar(&todoNoDependsFlag, "no-depends", false, "Remove every depends-on (and depends) target")
 
-	todoCmd.AddCommand(todoAddCmd, todoListCmd, todoDoneCmd, todoEditCmd)
+	todoCmd.AddCommand(todoAddCmd, todoListCmd, todoShowCmd, todoEditCmd, todoDeleteCmd, todoDoneCmd)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
