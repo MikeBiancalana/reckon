@@ -2,11 +2,28 @@ package checklist
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/MikeBiancalana/reckon/internal/storage"
 )
+
+// ErrTemplateNotFound identifies an absent checklist template. Unexpected
+// database and item-loading failures deliberately do not wrap this sentinel.
+var ErrTemplateNotFound = errors.New("checklist template not found")
+
+type templateNotFoundError struct{ ref string }
+
+func (e *templateNotFoundError) Error() string {
+	return fmt.Sprintf("checklist template %q not found", e.ref)
+}
+
+func (e *templateNotFoundError) Unwrap() error { return ErrTemplateNotFound }
+
+func newTemplateNotFoundError(ref string) error {
+	return &templateNotFoundError{ref: ref}
+}
 
 // Repository handles database operations for checklists.
 type Repository struct {
@@ -68,7 +85,7 @@ func (r *Repository) GetTemplateByID(id string) (*Template, error) {
 		`SELECT id, name, created_at, updated_at FROM checklist_templates WHERE id = ?`, id,
 	).Scan(&t.ID, &t.Name, &createdUnix, &updatedUnix)
 	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("checklist template %q not found", id)
+		return nil, newTemplateNotFoundError(id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get template: %w", err)
@@ -92,7 +109,7 @@ func (r *Repository) GetTemplateByName(name string) (*Template, error) {
 		`SELECT id, name, created_at, updated_at FROM checklist_templates WHERE name = ?`, name,
 	).Scan(&t.ID, &t.Name, &createdUnix, &updatedUnix)
 	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("checklist template %q not found", name)
+		return nil, newTemplateNotFoundError(name)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get template: %w", err)
@@ -168,7 +185,7 @@ func (r *Repository) DeleteTemplate(id string) error {
 	}
 	n, _ := result.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("checklist template %q not found", id)
+		return newTemplateNotFoundError(id)
 	}
 	return nil
 }

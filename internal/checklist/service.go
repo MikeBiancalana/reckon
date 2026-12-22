@@ -1,6 +1,7 @@
 package checklist
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -26,6 +27,9 @@ func (s *Service) CreateTemplate(name string, items []string) (*Template, error)
 	if err == nil && existing != nil {
 		return nil, fmt.Errorf("checklist template %q already exists", name)
 	}
+	if err != nil && !errors.Is(err, ErrTemplateNotFound) {
+		return nil, fmt.Errorf("check duplicate template name %q: %w", name, err)
+	}
 
 	tpl := NewTemplate(name)
 	for i, text := range items {
@@ -45,6 +49,12 @@ func (s *Service) CreateTemplate(name string, items []string) (*Template, error)
 func (s *Service) GetTemplate(nameOrID string) (*Template, error) {
 	byName, nameErr := s.repo.GetTemplateByName(nameOrID)
 	byID, idErr := s.repo.GetTemplateByID(nameOrID)
+	if nameErr != nil && !errors.Is(nameErr, ErrTemplateNotFound) {
+		return nil, fmt.Errorf("lookup checklist template by name %q: %w", nameOrID, nameErr)
+	}
+	if idErr != nil && !errors.Is(idErr, ErrTemplateNotFound) {
+		return nil, fmt.Errorf("lookup checklist template by ID %q: %w", nameOrID, idErr)
+	}
 	switch {
 	case nameErr == nil && idErr == nil:
 		if byName.ID != byID.ID {
@@ -57,7 +67,7 @@ func (s *Service) GetTemplate(nameOrID string) (*Template, error) {
 	case idErr == nil:
 		return byID, nil
 	default:
-		return nil, fmt.Errorf("checklist template %q not found", nameOrID)
+		return nil, newTemplateNotFoundError(nameOrID)
 	}
 }
 
@@ -81,6 +91,9 @@ func (s *Service) UpdateTemplate(nameOrID string, newName *string, items []strin
 		existing, lookupErr := s.repo.GetTemplateByName(*newName)
 		if lookupErr == nil && existing != nil && existing.ID != tpl.ID {
 			return nil, fmt.Errorf("checklist template %q already exists", *newName)
+		}
+		if lookupErr != nil && !errors.Is(lookupErr, ErrTemplateNotFound) {
+			return nil, fmt.Errorf("check duplicate template name %q: %w", *newName, lookupErr)
 		}
 		tpl.Name = *newName
 	}

@@ -1,11 +1,36 @@
 package checklist
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGetTemplate_NotFoundUsesSentinel(t *testing.T) {
+	svc := setupChecklistTestService(t)
+	tpl, err := svc.GetTemplate("missing")
+	assert.Nil(t, tpl)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrTemplateNotFound), "error should wrap ErrTemplateNotFound: %v", err)
+	assert.Equal(t, `checklist template "missing" not found`, err.Error())
+}
+
+func TestGetTemplate_UnexpectedLookupFailureIsNotNotFound(t *testing.T) {
+	svc := setupChecklistTestService(t)
+	_, err := svc.CreateTemplate("foo", []string{"item"})
+	require.NoError(t, err)
+	_, err = svc.repo.db.DB().Exec("DROP TABLE checklist_template_items")
+	require.NoError(t, err)
+
+	tpl, err := svc.GetTemplate("foo")
+	assert.Nil(t, tpl)
+	require.Error(t, err)
+	assert.False(t, errors.Is(err, ErrTemplateNotFound), "database failure was misreported as not found: %v", err)
+	assert.Contains(t, err.Error(), "failed to query template items")
+	assert.NotContains(t, err.Error(), "not found")
+}
 
 func TestTemplateNameIDCollision_IsAmbiguousAndDeleteByIDIsDirect(t *testing.T) {
 	svc := setupChecklistTestService(t)
