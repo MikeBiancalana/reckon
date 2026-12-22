@@ -992,7 +992,10 @@ func doneEphemeralTodo(vaultDir, ref string) (todoDoneResult, error) {
 		return todoDoneResult{}, fmt.Errorf("todo done: CRLF line endings are not supported (reckon-vj55): %s", path)
 	}
 
-	newRaw, alreadyChecked, found := flipChecklistLine(raw, idx)
+	newRaw, alreadyChecked, found, err := flipChecklistLine(raw, idx)
+	if err != nil {
+		return todoDoneResult{}, fmt.Errorf("todo done: update checkbox: %w", err)
+	}
 	if !found {
 		return todoDoneResult{}, fmt.Errorf("todo done: index %d out of range (not found)", idx)
 	}
@@ -1034,7 +1037,7 @@ func containsString(ss []string, target string) bool {
 var checklistItemRe = regexp.MustCompile(`^[-*] \[([ xX])\] ?(.*)$`)
 
 // checklistMarkRe locates just the bracketed mark of each checklist line
-// within full raw file bytes (multiline mode), for the surgical done-flip.
+// within an ephemeral node's body (multiline mode), never its frontmatter.
 var checklistMarkRe = regexp.MustCompile(`(?m)^[-*] \[([ xX])\]`)
 
 type checklistLineItem struct {
@@ -1063,22 +1066,45 @@ func splitChecklistLines(body string) []checklistLineItem {
 	return out
 }
 
-// flipChecklistLine flips the idx'th (1-based, file order) checkbox mark in
-// raw from unchecked to checked, touching only that single byte. Returns
-// found=false if idx is out of range.
-func flipChecklistLine(raw []byte, idx int) (newRaw []byte, alreadyChecked bool, found bool) {
-	matches := checklistMarkRe.FindAllSubmatchIndex(raw, -1)
+// flipChecklistLine flips the idx'th (1-based checkbox ordinal) mark in the
+// parsed node body from unchecked to checked, touching only that single byte.
+// Frontmatter is never searched or modified. Returns found=false if idx is out
+// of range.
+func flipChecklistLine(raw []byte, idx int) (newRaw []byte, alreadyChecked bool, found bool, err error) {
+	n, err := node.Parse(raw)
+	if err != nil {
+		return nil, false, false, fmt.Errorf("parse ephemeral container: %w", err)
+	}
+	body := []byte(n.Body)
+	matches := checklistMarkRe.FindAllSubmatchIndex(body, -1)
 	if idx < 1 || idx > len(matches) {
-		return nil, false, false
+		return nil, false, false, nil
 	}
 	m := matches[idx-1]
 	markStart := m[2]
-	mark := raw[markStart]
+	mark := body[markStart]
 	if mark == 'x' || mark == 'X' {
-		return raw, true, true
+		return raw, true, true, nil
 	}
-	out := make([]byte, len(raw))
-	copy(out, raw)
-	out[markStart] = 'x'
-	return out, false, true
+	updatedBody := append([]byte(nil), body...)
+	updatedBody[markStart] = 'x'
+	updated, err := spliceEphemeralBody(raw, n, updatedBody)
+	if err != nil {
+		return nil, false, false, err
+	}
+	return updated, false, true, nil
+}
+
+// spliceEphemeralBody replaces only n's body suffix in raw. The offset is
+// derived from the parsed body length, so frontmatter bytes cannot be mistaken
+// for checkbox lines or accidentally included in the edit span.
+func spliceEphemeralBody(raw []byte, n *node.Node, updatedBody []byte) ([]byte, error) {
+	bodyStart := len(raw) - len(n.Body)
+	if bodyStart < 0 || string(raw[bodyStart:]) != n.Body {
+		return nil, fmt.Errorf("internal: ephemeral body is not a suffix of raw bytes")
+	}
+	updated := make([]byte, 0, bodyStart+len(updatedBody))
+	updated = append(updated, raw[:bodyStart]...)
+	updated = append(updated, updatedBody...)
+	return updated, nil
 }

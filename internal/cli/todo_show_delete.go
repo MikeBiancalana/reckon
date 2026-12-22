@@ -237,7 +237,10 @@ func deleteEphemeralTodo(vaultDir, ref string) (todoDeleteResult, error) {
 	if err != nil {
 		return todoDeleteResult{}, err
 	}
-	updated, ok := removeChecklistLine(raw, item.index)
+	updated, ok, err := removeChecklistLine(raw, item.index)
+	if err != nil {
+		return todoDeleteResult{}, fmt.Errorf("todo delete: update checkbox: %w", err)
+	}
 	if !ok {
 		return todoDeleteResult{}, fmt.Errorf("todo delete: index %d out of range (not found)", item.index)
 	}
@@ -276,29 +279,39 @@ func loadEphemeralTodoForRef(verb, vaultDir, ref string) ([]byte, checklistLineI
 	return nil, checklistLineItem{}, fmt.Errorf("%s: index %d out of range (not found)", verb, idx)
 }
 
-// removeChecklistLine removes exactly one checkbox line, preserving every
-// other byte. When the final unterminated line is removed, its preceding
-// newline goes with it so the container does not gain a trailing newline.
-func removeChecklistLine(raw []byte, idx int) ([]byte, bool) {
-	matches := checklistMarkRe.FindAllSubmatchIndex(raw, -1)
+// removeChecklistLine removes exactly one checkbox line from the parsed node
+// body, preserving every other byte including all frontmatter. When the final
+// unterminated body line is removed, its preceding newline goes with it so the
+// body does not gain a trailing newline.
+func removeChecklistLine(raw []byte, idx int) ([]byte, bool, error) {
+	n, err := node.Parse(raw)
+	if err != nil {
+		return nil, false, fmt.Errorf("parse ephemeral container: %w", err)
+	}
+	body := []byte(n.Body)
+	matches := checklistMarkRe.FindAllSubmatchIndex(body, -1)
 	if idx < 1 || idx > len(matches) {
-		return nil, false
+		return nil, false, nil
 	}
 	match := matches[idx-1]
-	start := bytes.LastIndexByte(raw[:match[0]], '\n') + 1
-	end := len(raw)
+	start := bytes.LastIndexByte(body[:match[0]], '\n') + 1
+	end := len(body)
 	terminated := false
-	if newline := bytes.IndexByte(raw[match[1]:], '\n'); newline >= 0 {
+	if newline := bytes.IndexByte(body[match[1]:], '\n'); newline >= 0 {
 		end = match[1] + newline + 1
 		terminated = true
 	}
 	if !terminated && start > 0 {
 		start--
 	}
-	updated := make([]byte, 0, len(raw)-(end-start))
-	updated = append(updated, raw[:start]...)
-	updated = append(updated, raw[end:]...)
-	return updated, true
+	updatedBody := make([]byte, 0, len(body)-(end-start))
+	updatedBody = append(updatedBody, body[:start]...)
+	updatedBody = append(updatedBody, body[end:]...)
+	updated, err := spliceEphemeralBody(raw, n, updatedBody)
+	if err != nil {
+		return nil, false, err
+	}
+	return updated, true, nil
 }
 
 func deriveTodoTitle(body string) string {

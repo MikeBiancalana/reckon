@@ -173,7 +173,10 @@ func TestTodoDelete_QuietAndNotFound(t *testing.T) {
 
 func TestRemoveChecklistLine_LastUnterminatedLine(t *testing.T) {
 	raw := []byte("# Inbox\n\n- [ ] one\n- [ ] two")
-	got, ok := removeChecklistLine(raw, 2)
+	got, ok, err := removeChecklistLine(raw, 2)
+	if err != nil {
+		t.Fatalf("removeChecklistLine: %v", err)
+	}
 	if !ok {
 		t.Fatal("removeChecklistLine reported not found")
 	}
