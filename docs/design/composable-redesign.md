@@ -1,5 +1,8 @@
 # Reckon Redesign — Composable, UNIX-style System
 
+> **Reasoning record, not the spec.** The current design is [spec/](spec/README.md), which wins
+> where the two disagree.
+
 > Status: **architecture complete; mechanics pending.** Living design record.
 > Started: 2026-06-19. Last updated: 2026-06-21.
 
