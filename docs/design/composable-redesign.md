@@ -1520,6 +1520,11 @@ swappable — which is *why* synthesis stays out of core. `rk-brief` = gather
 (deterministic query) + condense (LLM) + present → a `brief` node. See "Design: AI
 as a first-class participant".
 
+### 2026-12-30 — `rk todo done` does not log one-off completions
+Amends the 2026-06-21 default (completion emits a linked `log-entry`). The todo's own file
+already records that it is done, so a log entry duplicates it. Recurring todos still log,
+because advancing the cursor leaves no other record. Easy to revisit.
+
 ## Parking lot / notes
 
 - Existing reckon already uses plain markdown as source of truth + SQLite for
