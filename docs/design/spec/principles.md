@@ -12,7 +12,7 @@ These settle close calls. Most are judgments that no test can guard, so they are
 | PRIN-5 | Tools are opinionated about where things go, so the user never faces a blank canvas. | principle | — |
 | PRIN-6 | The core contains no AI model. Deterministic work is a verb; judgment belongs to an agent calling verbs. | principle | — |
 | PRIN-7 | Agents, the CLI and TUIs are equal clients of the same verbs. None gets a private path to the data. | principle | — |
-| PRIN-8 | Prefer an existing format or tool over inventing one, and stay usable by its original tools (Obsidian, git). | principle | — |
+| PRIN-8 | Prefer an existing format or tool over inventing one, and stay usable by its original tools (Obsidian, git). | drift: some titles are written as invalid YAML (reckon-4u6q) | — |
 | PRIN-9 | State lives in a labelled field, never inferred from prose or log history. | built | TestTodoDone_Recurring_CursorSurvivesRebuild |
 | PRIN-10 | Nothing needs a daemon. Work happens when `rk` runs, or when cron runs it. | principle | — |
 | PRIN-11 | Reckon never writes to external systems such as Jira, and never special-cases a company's ticket format. | principle | — |
