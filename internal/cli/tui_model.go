@@ -160,14 +160,22 @@ func (m *tuiModel) Init() tea.Cmd {
 	return tea.Batch(m.loadAgendaCmd(), m.loadTodosCmd(), m.loadLogCmd(), m.loadNotesListCmd())
 }
 
-// Update is the flat msg.(type) dispatcher for every message tuiModel
-// handles: window resize (tui_layout.go), key input (tui_keyboard.go), the
-// 4 panes' async load results, mutation completion, and errors.
+// Update handles msg, then lays the view out again: a key or a failed load can
+// open or close the footer, which changes how many rows the panes get.
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		return m, m.handleWindowSize(msg)
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		return m, m.handleWindowSize(size)
+	}
+	model, cmd := m.dispatch(msg)
+	m.layout()
+	return model, cmd
+}
 
+// dispatch is the flat msg.(type) dispatcher for every message except a
+// resize: key input (tui_keyboard.go), the 4 panes' async load results,
+// mutation completion, and errors.
+func (m *tuiModel) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
 	case tea.KeyMsg:
 		return m.handleKey(msg)
 
@@ -225,16 +233,17 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// View renders the modal-state branch (agenda actuator arg sub-flow) or
-// falls through to the 4-pane layout.
+// View renders the 4 panes with the footer below them. It never returns more
+// rows or columns than the terminal has: Bubble Tea drops the top rows of a
+// view that is too tall.
 func (m *tuiModel) View() string {
-	if m.inputMode == inputModeSubFlow {
-		switch m.subFlow {
-		case subFlowAgendaDefer, subFlowAgendaDeadline:
-			return m.datePicker.View()
-		case subFlowAgendaPriority, subFlowAddTodo, subFlowAddLog, subFlowNewNote:
-			return m.textEntry.View()
-		}
+	if m.width == 0 || m.height == 0 {
+		return "" // not sized yet
+	}
+	if m.tooSmall() {
+		msg := fmt.Sprintf("Terminal too small: rk tui needs %dx%d, this is %dx%d. Enlarge it, or press ctrl+c to quit.",
+			tuiMinWidth, tuiMinHeight, m.width, m.height)
+		return lipgloss.NewStyle().Width(m.width).MaxWidth(m.width).MaxHeight(m.height).Render(msg)
 	}
 
 	agendaBox := renderPaneBox("Agenda", m.focus == focusAgenda, m.agenda.width, m.agenda.height, renderAgendaBody(m.agenda))
@@ -252,10 +261,28 @@ func (m *tuiModel) View() string {
 	right := lipgloss.JoinVertical(lipgloss.Left, logBox, notesBox)
 	body := lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 
-	if m.lastErr != nil {
-		return body + "\n" + tuiErrStyle.Render("error: "+m.lastErr.Error())
+	if footer := m.footerView(); footer != "" {
+		return body + "\n" + footer
 	}
 	return body
+}
+
+// footerView renders what sits below the panes: the open prompt, if any, then
+// the last error, if any, on one line.
+func (m *tuiModel) footerView() string {
+	var parts []string
+	if m.inputMode == inputModeSubFlow {
+		switch m.subFlow {
+		case subFlowAgendaDefer, subFlowAgendaDeadline:
+			parts = append(parts, m.datePicker.View())
+		case subFlowAgendaPriority, subFlowAddTodo, subFlowAddLog, subFlowNewNote:
+			parts = append(parts, m.textEntry.View())
+		}
+	}
+	if m.lastErr != nil {
+		parts = append(parts, tuiErrStyle.Render(truncateRow("error: "+m.lastErr.Error(), m.width)))
+	}
+	return strings.Join(parts, "\n")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -384,100 +411,104 @@ var (
 	tuiErrStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 )
 
-// paneContentDims computes the usable interior width/height for pane content
-// once renderPaneBox's own border+padding decoration is subtracted from an
-// outer width/height. This is the single source of truth both renderPaneBox
-// and each pane wrapper's SetSize (tui_panes.go) must agree on -- an inner
-// widget sized to the outer target instead lays out assuming more room than
-// renderPaneBox will actually give it.
+// Cells a pane's frame takes from its outer size.
+const (
+	paneBorder  = 2 // both sides, in each direction
+	panePadding = 2 // left + right
+	paneTitle   = 1 // the title row
+)
+
+// paneContentDims computes the width/height left for a pane's body once the
+// frame renderPaneBox draws (border, padding and title row) is subtracted from
+// the pane's outer size. renderPaneBox and each pane wrapper's SetSize
+// (tui_panes.go) must agree on it, or an inner widget lays itself out for room
+// it does not get.
 func paneContentDims(width, height int) (innerW, innerH int) {
-	const (
-		borderH = 2 // 1 cell left + right
-		borderV = 2 // 1 cell top + bottom
-		padH    = 2 // Padding(0, 1): 1 cell left + right
-	)
-	innerW, innerH = width-borderH-padH, height-borderV
-	if innerW < 0 {
-		innerW = 0
-	}
-	if innerH < 1 {
-		innerH = 1
-	}
-	return innerW, innerH
+	return clampDim(width - paneBorder - panePadding), clampDim(height - paneBorder - paneTitle)
 }
 
-// renderPaneBox wraps body in a titled, bordered box sized to width/height,
-// styled to indicate whether it currently has focus. lipgloss's Width/Height
-// set the CONTENT box (before padding/border are added on top), so the
-// requested outer width/height must have the style's own decoration
-// (1-cell border each side, plus this style's Padding(0,1) horizontally)
-// subtracted first, or the rendered box comes out larger than the caller
-// asked for.
+// renderPaneBox draws a titled, bordered box of exactly width x height cells,
+// styled to indicate whether it currently has focus. A lipgloss style's Width
+// includes its padding but not its border, and its Height is a minimum that
+// taller content overflows, so content is clipped to fit before it is boxed.
 func renderPaneBox(title string, focused bool, width, height int, body string) string {
 	style := tuiPaneStyle
 	if focused {
 		style = tuiFocusedPaneStyle
 	}
-	innerW, innerH := paneContentDims(width, height)
-	content := tuiPaneTitleStyle.Render(title) + "\n" + body
-	return style.Width(innerW).Height(innerH).Render(content)
+	bodyW, bodyH := paneContentDims(width, height)
+	contentH := bodyH + paneTitle
+	content := lipgloss.NewStyle().MaxWidth(bodyW).MaxHeight(contentH).
+		Render(tuiPaneTitleStyle.Render(title) + "\n" + body)
+	return style.Width(bodyW + panePadding).Height(contentH).Render(content)
 }
 
-// truncateRow renders line clipped to width cells (lipgloss's MaxWidth, the
-// same mechanism log_view.go's LogDelegate.Render uses) so a long row can
-// never force renderPaneBox's fixed-height box to wrap -- wrapping would push
-// later rows down and clip them off the bottom instead of just clipping the
-// one long row's tail.
-func truncateRow(line string, width int) string {
+// truncateRow renders text as a single row of at most width cells. Line breaks
+// become spaces, so one item can never take more than the one row its list
+// counted for it.
+func truncateRow(text string, width int) string {
+	text = strings.Join(strings.Fields(text), " ")
 	if width <= 0 {
-		return line
+		return text
 	}
-	return lipgloss.NewStyle().MaxWidth(width).Render(line)
+	return lipgloss.NewStyle().MaxWidth(width).Render(text)
 }
 
-// renderAgendaBody renders the agenda pane's hand-rolled row list.
+// visibleRows returns the half-open range of a count-row list to draw in a
+// pane with room for rows of them: the page that holds the selected row.
+func visibleRows(selected, count, rows int) (start, end int) {
+	if rows <= 0 {
+		return 0, 0
+	}
+	start = selected / rows * rows
+	return start, min(start+rows, count)
+}
+
+// rowCursor is the marker in front of a list row.
+func rowCursor(selected bool) string {
+	if selected {
+		return "> "
+	}
+	return "  "
+}
+
+// renderAgendaBody renders the visible page of the agenda pane's rows.
 func renderAgendaBody(p *agendaPane) string {
 	if len(p.items) == 0 {
 		return "today: nothing due"
 	}
-	innerW, _ := paneContentDims(p.width, p.height)
-	var b strings.Builder
-	for i, it := range p.items {
-		cursor := "  "
-		if i == p.selected {
-			cursor = "> "
-		}
+	innerW, innerH := paneContentDims(p.width, p.height)
+	start, end := visibleRows(p.selected, len(p.items), innerH)
+	var rows []string
+	for i := start; i < end; i++ {
+		it := p.items[i]
 		marker := ""
 		if it.ReadOnly {
 			marker = " [read-only]"
 		}
-		line := fmt.Sprintf("%s[%s]%s %s", cursor, it.State, marker, it.Title)
-		b.WriteString(truncateRow(line, innerW))
-		b.WriteString("\n")
+		cursor := rowCursor(i == p.selected)
+		line := fmt.Sprintf("[%s]%s %s", it.State, marker, it.Title)
+		rows = append(rows, cursor+truncateRow(line, innerW-len(cursor)))
 	}
-	return b.String()
+	return strings.Join(rows, "\n")
 }
 
-// renderTodosBody renders the todos pane's hand-rolled, subject-only row
-// list: the item's Title (or Body as fallback), never the full node body.
+// renderTodosBody renders the visible page of the todos pane's subject-only
+// rows: the item's Title (or Body as fallback), never the full node body.
 func renderTodosBody(p *todosPane) string {
 	if len(p.items) == 0 {
 		return "todo: no items"
 	}
-	innerW, _ := paneContentDims(p.width, p.height)
-	var b strings.Builder
-	for i, it := range p.items {
-		cursor := "  "
-		if i == p.selected {
-			cursor = "> "
-		}
-		text := it.Title
+	innerW, innerH := paneContentDims(p.width, p.height)
+	start, end := visibleRows(p.selected, len(p.items), innerH)
+	var rows []string
+	for i := start; i < end; i++ {
+		text := p.items[i].Title
 		if text == "" {
-			text = it.Body
+			text = p.items[i].Body
 		}
-		line := cursor + text
-		b.WriteString(truncateRow(line, innerW))
-		b.WriteString("\n")
+		cursor := rowCursor(i == p.selected)
+		rows = append(rows, cursor+truncateRow(text, innerW-len(cursor)))
 	}
-	return b.String()
+	return strings.Join(rows, "\n")
 }

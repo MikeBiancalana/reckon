@@ -66,7 +66,6 @@ func NewDatePicker(title string) *DatePicker {
 		textInput: ti,
 		visible:   false,
 		title:     title,
-		width:     40,
 	}
 }
 
@@ -101,7 +100,7 @@ func (dp *DatePicker) GetValue() string {
 	return dp.textInput.Value()
 }
 
-// SetWidth sets the width of the date picker
+// SetWidth sets the most columns the date picker may take. Zero means no limit.
 func (dp *DatePicker) SetWidth(width int) {
 	dp.width = width
 }
@@ -209,7 +208,7 @@ func (dp *DatePicker) View() string {
 
 	// Preview or error
 	if dp.error != "" {
-		content += datePickerErrorStyle.Render("✗ "+dp.error) + "\n"
+		content += datePickerErrorStyle.MaxWidth(dp.messageWidth()).Render("✗ "+dp.error) + "\n"
 	} else if dp.preview != "" {
 		content += datePickerPreviewStyle.Render("→ "+dp.preview) + "\n"
 	} else {
@@ -222,6 +221,15 @@ func (dp *DatePicker) View() string {
 
 	// Wrap in box
 	return datePickerBoxStyle.Render(content)
+}
+
+// messageWidth is the room for the error line, which quotes what the user typed
+// and so can be any length. Zero means no limit.
+func (dp *DatePicker) messageWidth() int {
+	if dp.width <= 0 {
+		return 0
+	}
+	return max(1, dp.width-datePickerBoxStyle.GetHorizontalFrameSize())
 }
 
 // ParsedDate returns the parsed date from the current input

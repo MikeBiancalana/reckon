@@ -122,7 +122,6 @@ type NotePicker struct {
 	selectedNote *IndexRow
 	canceled     bool
 	width        int
-	height       int
 
 	// embedded is true when the picker is mounted inline as part of a larger
 	// pane region rather than shown as a self-contained modal popup. View()
@@ -221,26 +220,21 @@ func (np *NotePicker) GetSelectedNoteSlug() string {
 	return np.selectedNote.Props["slug"]
 }
 
-// SetWidth sets the width of the note picker
-func (np *NotePicker) SetWidth(width int) {
-	np.width = width
-	listWidth := width - 10
-	listHeight := 15
-	if listWidth < 40 {
-		listWidth = 40
-	}
-	np.list.SetSize(listWidth, listHeight)
+// notePickerHelp lists the keys that work while the picker is shown.
+const notePickerHelp = "ENTER: select  ESC: cancel  /: filter"
+
+// helpView renders the key help, wrapped to the picker's width.
+func (np *NotePicker) helpView() string {
+	return notePickerHelpStyle.Width(np.width).Render(notePickerHelp)
 }
 
-// SetHeight sets the height of the note picker's internal list. The
-// constructor (list.New(items, delegate, 0, 0)) never sets a height, so
-// before this method existed the list always rendered at height 0 — fine for
-// the self-sized modal-popup usage (SetWidth's own hardcoded listHeight
-// covers that), but wrong for mounting the picker inline in a fixed-height
-// pane region.
-func (np *NotePicker) SetHeight(h int) {
-	np.height = h
-	np.list.SetHeight(h)
+// SetSize sets the space an embedded picker has for its list and key help
+// together.
+func (np *NotePicker) SetSize(width, height int) {
+	np.width = width
+	np.list.SetSize(width, max(0, height-lipgloss.Height(np.helpView())))
+	// Setting the cursor makes the input rescroll its text to the new width.
+	np.list.FilterInput.SetCursor(np.list.FilterInput.Position())
 }
 
 // SetEmbedded sets whether the picker is mounted inline within a host pane
@@ -316,20 +310,8 @@ func (np *NotePicker) View() string {
 		return ""
 	}
 
-	var content strings.Builder
-
-	// List view
-	content.WriteString(np.list.View())
-	content.WriteString("\n\n")
-
-	// Help text
-	helpText := "ENTER: select  ESC: cancel  /: filter"
-	content.WriteString(notePickerHelpStyle.Render(helpText))
-
 	if np.embedded {
-		return content.String()
+		return np.list.View() + "\n" + np.helpView()
 	}
-
-	// Wrap in box
-	return notePickerBoxStyle.Render(content.String())
+	return notePickerBoxStyle.Render(np.list.View() + "\n\n" + np.helpView())
 }

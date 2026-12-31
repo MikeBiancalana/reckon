@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/MikeBiancalana/reckon/internal/logger"
@@ -65,7 +66,8 @@ func (d LogDelegate) Render(w io.Writer, m list.Model, index int, listItem list.
 		icon = "📝"
 	}
 
-	text := fmt.Sprintf("%s %s: %s", timeStr, icon, item.entry.Content)
+	// An entry's body can hold line breaks, but the list gives each item 1 row.
+	text := fmt.Sprintf("%s %s: %s", timeStr, icon, strings.Join(strings.Fields(item.entry.Content), " "))
 
 	// Truncate to available width to prevent pane from expanding horizontally
 	if d.width > 0 {
@@ -121,6 +123,8 @@ func NewLogView(logEntries []LogEntryRow) *LogView {
 	l.SetShowStatusBar(false)
 	l.SetFilteringEnabled(false)
 	l.Styles.Title = logStyle
+	// The list sizes its key help without counting this indent.
+	l.Styles.HelpStyle = l.Styles.HelpStyle.PaddingLeft(0)
 
 	return &LogView{
 		list:       l,
@@ -147,7 +151,7 @@ func (lv *LogView) Update(msg tea.Msg) (*LogView, tea.Cmd) {
 // View renders the log view
 func (lv *LogView) View() string {
 	if len(lv.list.Items()) == 0 {
-		return "Log Entries\n\nNo log entries yet - press n to add one"
+		return lipgloss.NewStyle().Width(lv.width).Render("Log Entries\n\nNo log entries yet - press n to add one")
 	}
 	return lv.list.View()
 }

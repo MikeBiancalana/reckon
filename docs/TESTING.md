@@ -35,8 +35,9 @@ go test -v ./docs/design/spec/                       # what is built, drifted, u
   `--date`.
 - When a test guards a spec claim, name it in that claim's Check column.
 
-TUI components are tested by sending messages to the model and checking `View()`. Nothing yet checks
-layout in a real terminal, so look at layout changes by hand at 80x24 and 120x40.
+TUI components are tested by sending messages to the model and checking `View()`. For layout, render the
+whole assembled view and count its rows and columns, as `internal/cli/tui_view_test.go` does for `rk tui`.
+Nothing yet checks layout in a real terminal, so also look at layout changes by hand at 80x24 and 120x40.
 
 ## CI
 

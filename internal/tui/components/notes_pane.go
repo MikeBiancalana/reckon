@@ -144,8 +144,8 @@ func (np *NotesPane) View() string {
 	content := sb.String()
 	lines := strings.Split(content, "\n")
 	// Apply scroll offset
-	if np.scrollOffset > 0 && np.scrollOffset < len(lines) {
-		lines = lines[np.scrollOffset:]
+	if offset := np.visibleOffset(); offset > 0 && offset < len(lines) {
+		lines = lines[offset:]
 	}
 	visibleLines := np.height - 2 // title + padding
 	if visibleLines > 0 && len(lines) > visibleLines {
@@ -160,7 +160,7 @@ func (np *NotesPane) renderEmptyState(message string) string {
 	if np.focused {
 		style = focusedNotePaneStyle
 	}
-	return style.Render(message)
+	return style.Width(np.width).Render(message)
 }
 
 // renderSection renders a collapsible section with links
@@ -237,7 +237,6 @@ func (np *NotesPane) formatLinkItem(link LinkDisplayItem, isBacklink bool) strin
 func (np *NotesPane) SetSize(width, height int) {
 	np.width = width
 	np.height = height
-	np.adjustScrollOffset()
 }
 
 // SetFocused sets whether this component is focused
@@ -466,26 +465,34 @@ func (np *NotesPane) getLinkAtCursor() *LinkDisplayItem {
 	return nil
 }
 
-// adjustScrollOffset adjusts scroll offset to keep cursor in view
+// adjustScrollOffset scrolls to keep the cursor in view after it moves.
 func (np *NotesPane) adjustScrollOffset() {
+	np.scrollOffset = np.visibleOffset()
+}
+
+// visibleOffset returns the first line to draw at the pane's current height:
+// scrollOffset, moved only as far as needed to keep the cursor in view. A
+// resize must not store it, so that a pane that is briefly shorter shows the
+// same lines again once it grows back.
+func (np *NotesPane) visibleOffset() int {
+	offset := np.scrollOffset
 	if np.height <= 0 {
-		return
+		return offset
 	}
 
 	visibleLines := np.height - 2 // Account for title and padding
 
 	// Cursor is below viewport
-	if np.cursor >= np.scrollOffset+visibleLines {
-		np.scrollOffset = np.cursor - visibleLines + 1
+	if np.cursor >= offset+visibleLines {
+		offset = np.cursor - visibleLines + 1
 	}
 
 	// Cursor is above viewport
-	if np.cursor < np.scrollOffset {
-		np.scrollOffset = np.cursor
+	if np.cursor < offset {
+		offset = np.cursor
 	}
 
-	// Ensure scroll offset is not negative
-	if np.scrollOffset < 0 {
-		np.scrollOffset = 0
-	}
+	// Leave no blank rows below the last link while links above are hidden.
+	const headerRows = 2 // "Linked Notes" and the blank row below it
+	return max(0, min(offset, headerRows+np.maxCursor()+1-visibleLines))
 }

@@ -226,7 +226,6 @@ func (p *notesPane) SetSize(width, height int) {
 	p.width = clampDim(width)
 	p.height = clampDim(height)
 	innerW, innerH := paneContentDims(p.width, p.height)
-	p.picker.SetWidth(innerW)
-	p.picker.SetHeight(innerH)
+	p.picker.SetSize(innerW, innerH)
 	p.links.SetSize(innerW, innerH)
 }

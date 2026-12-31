@@ -132,12 +132,15 @@ func (teb *TextEntryBar) SetWidth(width int) {
 
 	// Update textInput width to account for prompt and styling
 	promptLen := len("> " + teb.getPromptForMode())
-	// Account for border (2) and padding (2)
-	availableWidth := width - promptLen - 4
+	// Account for border (2), padding (2), and the input's own prompt and
+	// trailing cursor cell, which its Width leaves out.
+	availableWidth := width - promptLen - 4 - lipgloss.Width(teb.textInput.Prompt) - 1
 	if availableWidth < 10 {
 		availableWidth = 10
 	}
 	teb.textInput.Width = availableWidth
+	// Setting the cursor makes the input rescroll its text to the new width.
+	teb.textInput.SetCursor(teb.textInput.Position())
 }
 
 // SetMode sets the current entry mode

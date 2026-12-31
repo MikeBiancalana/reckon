@@ -1,0 +1,384 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/MikeBiancalana/reckon/internal/node"
+	"github.com/MikeBiancalana/reckon/internal/tui/components"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+// These tests render the whole assembled `rk tui` view and measure it. When a
+// view has more rows than the terminal, Bubble Tea drops rows from the top, so
+// a pane that is one row too tall costs the user the first line of the screen.
+
+var tuiViewSizes = []tea.WindowSizeMsg{
+	{Width: 80, Height: 24},
+	{Width: 100, Height: 30},
+	{Width: 120, Height: 40},
+	{Width: 200, Height: 50},
+	{Width: 60, Height: 20},
+	{Width: 61, Height: 21}, // odd in both directions
+}
+
+const tuiTestDay = "2026-07-10"
+
+// tuiViewContents names the vaults each size is rendered over.
+var tuiViewContents = []struct {
+	name  string
+	count int
+	text  string
+}{
+	{name: "empty"},
+	{name: "more items than fit", count: 60, text: "item"},
+	{name: "long lines", count: 3, text: strings.Repeat("a long line of words ", 20)},
+	{name: "long unbroken lines", count: 3, text: strings.Repeat("x", 400)},
+	{name: "long wide lines", count: 60, text: strings.Repeat("日本語🎉", 60)},
+}
+
+// loadedTUIModel builds a vault holding count agenda items, todos, log entries
+// and notes, and returns a model that has run its Init loads over it.
+func loadedTUIModel(t *testing.T, count int, text string) *tuiModel {
+	t.Helper()
+	vault, _ := setupQueryVault(t)
+	t.Cleanup(resetCLIFlags)
+	pinTodoNow(t, tuiTestDay)
+
+	var logDay strings.Builder
+	for i := 0; i < count; i++ {
+		line := fmt.Sprintf("%02d %s", i, text)
+		writeTodoFixture(t, vault, node.Mint(), "open", tuiTestDay, line)
+		noteID := node.Mint()
+		writeTestNode(t, vault, "notes/"+noteID+".md", noteID, "note", "body",
+			"title: \""+line+"\"", "aliases: [note-"+fmt.Sprint(i)+"]")
+		fmt.Fprintf(&logDay, "\n## 10:%02d · tester\nid:: %s\n\n%s\nsecond line\n", i%60, node.Mint(), line)
+	}
+	if count > 0 {
+		mustWriteFile(t, dayLogPath(vault, tuiTestDay),
+			"---\nid: "+node.Mint()+"\ntype: log-day\n---\n# "+tuiTestDay+"\n"+logDay.String())
+	}
+
+	m, _ := newTUITestModel(t, vault)
+	for _, msg := range drainTUICmd(m.Init()) {
+		m = applyTUIMsg(t, m, msg)
+	}
+	if m.lastErr != nil {
+		t.Fatalf("precondition: loading the panes failed: %v", m.lastErr)
+	}
+	if got := len(m.agenda.items); got != count {
+		t.Fatalf("precondition: agenda holds %d items, want %d", got, count)
+	}
+	if got := len(m.notes.notes); got != count {
+		t.Fatalf("precondition: notes holds %d items, want %d", got, count)
+	}
+	if count > 0 && m.log.view.SelectedLogEntry() == nil {
+		t.Fatalf("precondition: log pane is empty, want %d entries", count)
+	}
+	return m
+}
+
+// checkTUIFits fails if view has more rows or columns than size.
+func checkTUIFits(t *testing.T, view string, size tea.WindowSizeMsg) {
+	t.Helper()
+	rows := strings.Split(view, "\n")
+	if len(rows) > size.Height {
+		t.Errorf("%dx%d: view has %d rows, %d more than the terminal", size.Width, size.Height, len(rows), len(rows)-size.Height)
+	}
+	for i, row := range rows {
+		if w := lipgloss.Width(row); w > size.Width {
+			t.Errorf("%dx%d: row %d is %d cells wide: %q", size.Width, size.Height, i, w, row)
+			return
+		}
+	}
+}
+
+// checkTUIPanes fails unless the rows that reach the terminal hold the top
+// border of all four panes, each with its title directly below.
+func checkTUIPanes(t *testing.T, view string, size tea.WindowSizeMsg) {
+	t.Helper()
+	rows := strings.Split(view, "\n")
+	if len(rows) > size.Height {
+		rows = rows[len(rows)-size.Height:] // what Bubble Tea draws
+	}
+	want := [][2]string{{"Agenda", "Log"}, {"Todos", "Notes"}}
+	for i, row := range rows[:len(rows)-1] {
+		if strings.Count(row, "┌") != 2 || strings.Count(row, "┐") != 2 || len(want) == 0 {
+			continue
+		}
+		cells := strings.Split(rows[i+1], "│")
+		if len(cells) != 5 || strings.TrimSpace(cells[1]) != want[0][0] || strings.TrimSpace(cells[3]) != want[0][1] {
+			t.Errorf("%dx%d: row below a top border = %q, want titles %v", size.Width, size.Height, rows[i+1], want[0])
+			return
+		}
+		want = want[1:]
+	}
+	for _, titles := range want {
+		t.Errorf("%dx%d: no top border and title on screen for panes %v", size.Width, size.Height, titles)
+	}
+	if t.Failed() {
+		t.Logf("%dx%d view:\n%s", size.Width, size.Height, view)
+	}
+}
+
+func checkTUIView(t *testing.T, m *tuiModel, size tea.WindowSizeMsg) {
+	t.Helper()
+	view := m.View()
+	checkTUIFits(t, view, size)
+	checkTUIPanes(t, view, size)
+}
+
+func pressTUIKeys(t *testing.T, m *tuiModel, keys ...string) *tuiModel {
+	t.Helper()
+	for _, k := range keys {
+		msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		switch k {
+		case "tab":
+			msg = tea.KeyMsg{Type: tea.KeyTab}
+		case "enter":
+			msg = tea.KeyMsg{Type: tea.KeyEnter}
+		case "esc":
+			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		}
+		next, _ := m.Update(msg) // cursor-blink cmds would sleep, so drop them
+		m = next.(*tuiModel)
+	}
+	return m
+}
+
+func TestTUIView_FitsTerminal(t *testing.T) {
+	for _, c := range tuiViewContents {
+		t.Run(c.name, func(t *testing.T) {
+			m := loadedTUIModel(t, c.count, c.text)
+			for _, size := range tuiViewSizes {
+				t.Run(fmt.Sprintf("%dx%d", size.Width, size.Height), func(t *testing.T) {
+					checkTUIView(t, applyTUIMsg(t, m, size), size)
+				})
+			}
+		})
+	}
+}
+
+func TestTUIView_FitsAfterResize(t *testing.T) {
+	large, small := tea.WindowSizeMsg{Width: 200, Height: 50}, tea.WindowSizeMsg{Width: 60, Height: 20}
+	for _, c := range tuiViewContents {
+		t.Run(c.name, func(t *testing.T) {
+			m := applyTUIMsg(t, loadedTUIModel(t, c.count, c.text), large)
+			before := m.View()
+			for _, size := range []tea.WindowSizeMsg{small, large} {
+				m = applyTUIMsg(t, m, size)
+				checkTUIView(t, m, size)
+			}
+			if m.View() != before {
+				t.Errorf("view differs after shrinking and growing back\nbefore:\n%s\nafter:\n%s", before, m.View())
+			}
+		})
+	}
+}
+
+// TestTUIView_FitsWithPromptOpen opens every prompt and picker, types into it,
+// and resizes while it is open.
+func TestTUIView_FitsWithPromptOpen(t *testing.T) {
+	wide := strings.Repeat("日本語", 40)
+	long := strings.Repeat("long words ", 30)
+	prompts := []struct {
+		name string
+		keys []string
+	}{
+		{"defer date", []string{"d"}},
+		{"defer date, valid", []string{"d", "+3d"}},
+		{"defer date, long and invalid", []string{"d", long, "enter"}},
+		{"deadline, wide and invalid", []string{"D", wide}},
+		{"priority", []string{"p", long}},
+		{"add todo", []string{"tab", "n"}},
+		{"add todo, long", []string{"tab", "n", long}},
+		{"add log, wide", []string{"tab", "tab", "n", wide}},
+		{"new note", []string{"tab", "tab", "tab", "n", long}},
+		{"note filter", []string{"tab", "tab", "tab", "/", long}},
+		{"log help", []string{"tab", "tab", "?"}},
+	}
+	for _, p := range prompts {
+		t.Run(p.name, func(t *testing.T) {
+			m := loadedTUIModel(t, 60, strings.Repeat("日本語🎉", 60))
+			m = applyTUIMsg(t, m, tuiViewSizes[0])
+			m = pressTUIKeys(t, m, p.keys...)
+			for _, size := range append(tuiViewSizes, tuiViewSizes[0]) {
+				m = applyTUIMsg(t, m, size)
+				checkTUIView(t, m, size)
+			}
+			m = pressTUIKeys(t, m, "esc")
+			checkTUIView(t, m, tuiViewSizes[0])
+		})
+	}
+}
+
+// TestTUIView_FitsWithNoteLinks covers the notes pane's other mode.
+func TestTUIView_FitsWithNoteLinks(t *testing.T) {
+	m := loadedTUIModel(t, 3, strings.Repeat("日本語🎉", 60))
+	var links notesLinksLoadedMsg
+	links.noteID = "note"
+	for i := 0; i < 60; i++ {
+		link := components.LinkDisplayItem{DisplayText: strings.Repeat("wide 日本語 ", 30), IsResolved: true}
+		links.outgoing = append(links.outgoing, link)
+		links.backlinks = append(links.backlinks, link)
+	}
+	m = applyTUIMsg(t, m, links)
+	for _, size := range tuiViewSizes {
+		m = applyTUIMsg(t, m, size)
+		checkTUIView(t, m, size)
+	}
+}
+
+// TestTUIView_ReturnsAfterShrinking: an open prompt or a smaller terminal takes
+// rows from the panes. Once they get them back, every pane must show what it
+// showed before, wherever its cursor and scroll position were.
+func TestTUIView_ReturnsAfterShrinking(t *testing.T) {
+	check := func(t *testing.T, m *tuiModel) {
+		t.Helper()
+		before := m.View()
+		m = pressTUIKeys(t, m, "d")
+		if m.inputMode != inputModeSubFlow {
+			t.Fatalf("precondition: d did not open the date prompt")
+		}
+		m = pressTUIKeys(t, m, "esc")
+		if after := m.View(); after != before {
+			t.Errorf("view differs after a prompt opened and closed\nbefore:\n%s\nafter:\n%s", before, after)
+		}
+		for _, size := range []tea.WindowSizeMsg{{Width: 60, Height: 20}, {Width: 30, Height: 10}, tuiViewSizes[0]} {
+			m = applyTUIMsg(t, m, size)
+		}
+		if after := m.View(); after != before {
+			t.Errorf("view differs after shrinking and growing back\nbefore:\n%s\nafter:\n%s", before, after)
+		}
+	}
+	press := func(t *testing.T, m *tuiModel, key string, times int) *tuiModel {
+		for i := 0; i < times; i++ {
+			m = pressTUIKeys(t, m, key)
+		}
+		return m
+	}
+
+	for _, count := range []int{1, 2, 5, 8, 12, 30} {
+		for _, down := range []int{0, 2, 3, 5, 25} {
+			for _, up := range []int{0, 2} {
+				t.Run(fmt.Sprintf("%d links, %d down, %d up", count, down, up), func(t *testing.T) {
+					m := applyTUIMsg(t, loadedTUIModel(t, 1, "item"), tuiViewSizes[0])
+					links := notesLinksLoadedMsg{noteID: "note"}
+					for i := 0; i < count; i++ {
+						links.outgoing = append(links.outgoing, components.LinkDisplayItem{DisplayText: fmt.Sprintf("L%d", i), IsResolved: true})
+					}
+					m = applyTUIMsg(t, m, links)
+					m = press(t, m, "tab", 3)
+					m = press(t, m, "j", down)
+					m = press(t, m, "k", up)
+					check(t, press(t, m, "tab", 1))
+				})
+			}
+		}
+	}
+
+	for _, down := range []int{0, 1, 7, 30, 59} {
+		t.Run(fmt.Sprintf("lists, %d down", down), func(t *testing.T) {
+			m := applyTUIMsg(t, loadedTUIModel(t, 60, "item"), tuiViewSizes[0])
+			for i := 0; i < 4; i++ {
+				m = press(t, m, "j", down)
+				m = press(t, m, "tab", 1)
+			}
+			check(t, m)
+		})
+	}
+}
+
+func TestTUIView_FitsWithError(t *testing.T) {
+	m := loadedTUIModel(t, 60, "item")
+	m = applyTUIMsg(t, m, errMsg{err: errors.New("first line " + strings.Repeat("日本語 ", 80) + "\nsecond line")})
+	for _, size := range tuiViewSizes {
+		m = applyTUIMsg(t, m, size)
+		checkTUIView(t, m, size)
+		if !strings.Contains(m.View(), "error: first line") {
+			t.Errorf("%dx%d: the error is not on screen", size.Width, size.Height)
+		}
+		withPrompt := pressTUIKeys(t, m, "tab", "n")
+		checkTUIView(t, withPrompt, size)
+		m = pressTUIKeys(t, withPrompt, "esc", "tab", "tab", "tab")
+	}
+}
+
+// TestTUIView_SelectedRowStaysOnScreen: a list longer than its pane scrolls.
+func TestTUIView_SelectedRowStaysOnScreen(t *testing.T) {
+	for _, pane := range []struct {
+		name string
+		keys []string
+	}{{"agenda", nil}, {"todos", []string{"tab"}}} {
+		t.Run(pane.name, func(t *testing.T) {
+			m := applyTUIMsg(t, loadedTUIModel(t, 60, "item"), tuiViewSizes[0])
+			m = pressTUIKeys(t, m, pane.keys...)
+			check := func() {
+				t.Helper()
+				row, title := m.agenda.selected, ""
+				if pane.name == "todos" {
+					row = m.todos.selected
+					title = "> " + m.todos.items[row].Title
+				} else {
+					title = "> [open] " + m.agenda.items[row].Title
+				}
+				if !strings.Contains(m.View(), title) {
+					t.Fatalf("selected row %d (%q) is not on screen:\n%s", row, title, m.View())
+				}
+			}
+			for i := 0; i < 59; i++ {
+				check()
+				m = pressTUIKeys(t, m, "j")
+			}
+			for i := 0; i < 59; i++ {
+				check()
+				m = pressTUIKeys(t, m, "k")
+			}
+			check()
+		})
+	}
+}
+
+// TestTUIView_TooSmall: below the minimum the view says so, still fits, and
+// ignores keys that would act on panes nobody can see.
+func TestTUIView_TooSmall(t *testing.T) {
+	m := loadedTUIModel(t, 60, "item")
+	for _, size := range []tea.WindowSizeMsg{
+		{Width: 59, Height: 20}, {Width: 60, Height: 19}, {Width: 200, Height: 5},
+		{Width: 20, Height: 50}, {Width: 10, Height: 3}, {Width: 1, Height: 1},
+	} {
+		m = applyTUIMsg(t, m, size)
+		view := m.View()
+		checkTUIFits(t, view, size)
+		if size.Width >= 20 && !strings.Contains(view, "too small") {
+			t.Errorf("%dx%d: view does not say the terminal is too small: %q", size.Width, size.Height, view)
+		}
+		if view == "" {
+			t.Errorf("%dx%d: view is empty", size.Width, size.Height)
+		}
+	}
+
+	m = applyTUIMsg(t, m, tea.WindowSizeMsg{Width: 30, Height: 10})
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")}); cmd != nil {
+		t.Errorf("x acted on an agenda item while the panes were hidden")
+	}
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC}); cmd == nil {
+		t.Errorf("ctrl+c did nothing in a terminal that is too small")
+	}
+
+	// A half-typed prompt survives the trip through a terminal that is too small.
+	m = applyTUIMsg(t, m, tuiViewSizes[0])
+	m = pressTUIKeys(t, m, "tab", "n", "half typed")
+	m = applyTUIMsg(t, m, tea.WindowSizeMsg{Width: 30, Height: 10})
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC}); cmd == nil {
+		t.Errorf("ctrl+c did nothing with a prompt open in a terminal that is too small")
+	}
+	m = applyTUIMsg(t, m, tuiViewSizes[0])
+	checkTUIView(t, m, tuiViewSizes[0])
+	if !strings.Contains(m.View(), "half typed") {
+		t.Errorf("typed text was lost:\n%s", m.View())
+	}
+}

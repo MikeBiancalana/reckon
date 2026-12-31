@@ -1024,7 +1024,7 @@ t, _ := time.ParseInLocation("2006-01-02", dateStr, time.Local)
 
 #### ❌ Anti-Pattern: Outer Pane Dimensions Passed to Inner Widget SetSize
 **Discovered in:** reckon-fnqs.8 (2026-07-18)
-**Issue:** `lipgloss.Style.Width()`/`.Height()` on a style with a border and/or padding set the *outer* box size — the content area inside is narrower/shorter by however much the border and padding consume. A pane wrapper that forwards its own outer `width`/`height` straight to an inner widget's `SetSize` (instead of subtracting border+padding first) causes the inner widget to lay out assuming more room than it actually gets, so its own render then gets re-wrapped/clipped by the outer box — systematic extra wrapping or overflow, not just a long-content edge case.
+**Issue:** In lipgloss v1, `Style.Width()`/`.Height()` include the style's padding but *not* its border, which is added outside. The content area is narrower than `Width` by the padding, and the drawn box is larger than `Width`/`Height` by the border. `Height` is also only a minimum: taller content makes the box grow. A pane wrapper that forwards its own outer `width`/`height` straight to an inner widget's `SetSize` (instead of subtracting border+padding first) causes the inner widget to lay out assuming more room than it actually gets, so its own render then gets re-wrapped/clipped by the outer box — systematic extra wrapping or overflow, not just a long-content edge case.
 
 ```go
 // BAD: inner widget sized to the outer pane's target dimensions
@@ -1038,7 +1038,7 @@ func (p *logPane) SetSize(width, height int) {
 // GOOD: compute the content-area size once, feed that to both the box
 // renderer and every inner widget, so there's one source of truth
 func paneContentDims(width, height int) (int, int) {
-    return clampDim(width - horizontalBorderAndPadding), clampDim(height - verticalBorderAndPadding)
+    return clampDim(width - horizontalBorderAndPadding), clampDim(height - verticalBorderAndTitle)
 }
 func (p *logPane) SetSize(width, height int) {
     p.width, p.height = width, height
@@ -1047,7 +1047,7 @@ func (p *logPane) SetSize(width, height int) {
 }
 ```
 
-**Why it matters:** The bug is invisible in a unit test that renders the inner widget in isolation (`p.view.View()` never passes through the outer box), so it only shows up once the full layout is assembled — easy to miss in an implementer's own testing pass and only caught by explicit review of the box-rendering call site.
+**Why it matters:** The bug is invisible in a unit test that renders the inner widget in isolation (`p.view.View()` never passes through the outer box), so it only shows up once the full layout is assembled — easy to miss in an implementer's own testing pass. Bubble Tea drops the *top* rows of a view that is taller than the terminal, so one row too many hides the first line of the screen. Test the assembled `View()` and count its rows and columns (`internal/cli/tui_view_test.go`), and clip content before boxing it.
 
 **Frequency:** 🟡 (1 ticket, 2 independent occurrences within it — both `logPane` and `notesPane` had the same bug, caught only on review, not by the implementer's own tests)
 
