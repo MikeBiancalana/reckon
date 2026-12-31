@@ -42,7 +42,6 @@ if err != nil {
 
 **Added to guides:**
 - ✅ internal/cli/AGENTS.md - Error handling section
-- ✅ internal/journal/AGENTS.md - Service layer section
 - ✅ docs/agents/implementer.md - Critical patterns
 
 ---
@@ -71,7 +70,6 @@ defer rows.Close()
 **Preflight check:** `grep -n "_, err :=" *.go | grep -v "if err"`
 
 **Added to guides:**
-- ✅ internal/storage/AGENTS.md - Query patterns section
 - ⚠️ TODO: Add to preflight.md automated checks
 
 ---
@@ -106,8 +104,6 @@ defer file.Close()
 **Preflight check:** Look for `os.Open`, `db.Query`, `db.BeginTx` without corresponding `defer close/Close()`
 
 **Added to guides:**
-- ✅ internal/storage/AGENTS.md - Connection patterns
-- ✅ internal/journal/AGENTS.md - File operations
 - ⚠️ TODO: Add automated check to preflight.md
 
 ---

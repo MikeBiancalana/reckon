@@ -302,7 +302,7 @@ Store metrics in `.claude/metrics/`:
       "severity": "critical",
       "pattern": "missing_defer",
       "count": 1,
-      "files": ["internal/journal/parser.go"]
+      "files": ["internal/node/node.go"]
     }
   ],
   "retry_count": 1,
@@ -373,7 +373,7 @@ Create `.claude/feedback/<date>.md`:
 
 ### 2. Missing transaction rollback
 - **Frequency:** 3 occurrences (threshold reached!)
-- **Action:** Add to internal/storage/AGENTS.md
+- **Action:** Add to internal/index/AGENTS.md
 - **Tickets:** reckon-ghi, reckon-jkl, reckon-mno
 
 ## Patterns Updated
@@ -394,7 +394,7 @@ Create `.claude/feedback/<date>.md`:
 
 ## Guide Updates Made
 
-1. Added "Missing transaction rollback" to internal/storage/AGENTS.md
+1. Added "Missing transaction rollback" to internal/index/AGENTS.md
 2. Updated preflight check for unwrapped errors (more comprehensive grep)
 3. Added example to implementer.md for error context
 

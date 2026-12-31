@@ -11,9 +11,9 @@
 2. Test files (if test-first): See what needs to pass
 3. Subsystem guide:
    - `docs/ASYNC_PATTERNS.md`
-   - `internal/journal/AGENTS.md`
+   - `internal/node/AGENTS.md`
    - `internal/cli/AGENTS.md`
-   - `internal/storage/AGENTS.md`
+   - `internal/index/AGENTS.md`
 
 **If relevant:**
 - Similar working examples (copy proven patterns)

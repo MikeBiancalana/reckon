@@ -22,13 +22,8 @@ var (
 			Bold(true)
 )
 
-// LogEntryRow is the flat, journal-free shape LogView renders: one row per
-// index `log-entry` node (internal/node/logparser.go), decoupled from
-// internal/journal.LogEntry. Log entries have no nested-notes source or verb
-// in v1, so the Notes/LogNote machinery this component used to carry
-// (findLogNoteText, LogNoteAddMsg/LogNoteDeleteMsg, the n/d note keys,
-// SelectedLogNote, IsSelectedItemNote, note-collapse state) is dropped, not
-// decoupled.
+// LogEntryRow is one row of LogView: an index `log-entry` node
+// (internal/node/logparser.go).
 type LogEntryRow struct {
 	ID        string
 	Timestamp time.Time

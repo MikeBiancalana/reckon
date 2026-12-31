@@ -106,7 +106,6 @@ func init() {
 	RootCmd.AddCommand(queryCmd)
 	RootCmd.AddCommand(indexCmd)
 	RootCmd.AddCommand(adoptCmd)
-	RootCmd.AddCommand(migrateCmd)
 	RootCmd.AddCommand(tuiCmd)
 }
 

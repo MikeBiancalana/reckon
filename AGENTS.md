@@ -36,7 +36,6 @@ you are changing. Cite claim IDs in tickets and PRs.
 | `internal/tui/components` | Prompts, pickers and panes |
 | `internal/config`, `output`, `logger`, `models` | Shared support |
 | `internal/checklist`, `internal/storage` | Checklists, still in SQLite (reckon-fnqs.13) |
-| `internal/journal`, `service`, `parser`, `perf`, `textmigrate` | Gen-1. Reached only by `rk migrate legacy`; do not extend (reckon-yply) |
 
 When code contradicts the spec, the spec wins.
 
@@ -46,7 +45,6 @@ When code contradicts the spec, the spec wins.
 go build -o rk ./cmd/rk
 go vet ./...
 go test ./...
-go test -tags integration ./tests/...
 go test -tags acceptance ./tests/acceptance/...
 ```
 

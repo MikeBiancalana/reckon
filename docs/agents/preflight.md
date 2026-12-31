@@ -39,8 +39,8 @@ go vet ./...
 # Run all tests
 go test ./...
 
-# Run integration tests
-go test -tags integration ./tests/
+# Run acceptance tests
+go test -tags acceptance ./tests/acceptance/
 
 # Check test coverage (info only)
 go test -cover ./...
@@ -160,7 +160,7 @@ Create checklist report: `ticket-work/<ticket-id>/preflight-report.md`
 - [✅|❌] go fmt (no formatting changes needed)
 - [✅|❌] go vet (no issues)
 - [✅|❌] go test ./... (all tests pass)
-- [✅|❌] go test -tags integration ./tests/ (integration tests pass)
+- [✅|❌] go test -tags acceptance ./tests/acceptance/ (acceptance tests pass)
 
 ## Manual Checks
 

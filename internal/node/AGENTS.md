@@ -7,8 +7,7 @@ representation of a markdown file, derived into typed fields on `Parse` and
 serialized back out verbatim (`Serialize() == Raw`) unless a caller performs a
 surgical `SetField` splice. Everything the v1 index (`internal/index`) and
 tools built on it (`rk index`, `rk query`, T4 `rk log`) see comes from this
-package's parser — **not** the legacy v0 `internal/parser` package, which
-serves only the older `internal/cli/notes.go` / `internal/service` path.
+package's parser.
 
 **Key files:**
 - `node.go` — `Node`, `Parse`/`ParseAt`, `parseFrontmatter`, `deriveView`,

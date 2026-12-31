@@ -11,8 +11,7 @@ regresses, these fail regardless of how green the unit tests are.
 go test -tags acceptance ./tests/acceptance/
 ```
 
-Not run by a bare `go test ./...` (build-tagged, same pattern as the
-`integration` tag) — wire into CI as its own step.
+Not run by a bare `go test ./...`, because it is build-tagged. CI runs it as its own step.
 
 ## What's covered (maps to the v1 pillars)
 
@@ -41,7 +40,6 @@ links working"), runs only the public binary, and asserts on file bytes or
 Known gaps (add as the features land or stabilize):
 
 - `rk today` external work-ticket rows (read-only + `open` jump) once a feed exists.
-- `rk import` legacy migration (T9) against a real gen-1 fixture.
 - Checklist template → run materialization.
 - `rk adopt` on hand-authored/Obsidian files.
 - Concurrent capture (parallel `rk add` writers, `merge=union` behavior).

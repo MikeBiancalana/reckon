@@ -11,9 +11,9 @@
 2. Top-level architecture: `AGENTS.md` (sections: Domain Concepts, Current State)
 3. Subsystem guide for relevant area (determined from ticket):
    - TUI work → `docs/ASYNC_PATTERNS.md`
-   - Parser/format → `internal/journal/AGENTS.md`
+   - Parser/format → `internal/node/AGENTS.md`
    - CLI commands → `internal/cli/AGENTS.md`
-   - Database → `internal/storage/AGENTS.md`
+   - Database → `internal/index/AGENTS.md`
 
 **If relevant:**
 - Similar examples: Find existing code that does something similar

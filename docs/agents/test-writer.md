@@ -11,9 +11,9 @@
 2. Testing strategy: `docs/TESTING.md`
 3. Subsystem guide for test patterns:
    - `docs/ASYNC_PATTERNS.md`
-   - `internal/journal/AGENTS.md` (Parser testing section)
+   - `internal/node/AGENTS.md`
    - `internal/cli/AGENTS.md` (CLI testing section)
-   - `internal/storage/AGENTS.md` (DB testing section)
+   - `internal/index/AGENTS.md` (DB testing section)
 
 **If relevant:**
 - Existing similar tests (find by pattern matching)

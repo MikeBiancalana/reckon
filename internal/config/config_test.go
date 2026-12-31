@@ -218,11 +218,7 @@ func TestDataDir_LegacyDefault_Unchanged(t *testing.T) {
 		fn   func() (string, error)
 		want string
 	}{
-		{"JournalDir", JournalDir, filepath.Join(want, "journal")},
-		{"TasksDir", TasksDir, filepath.Join(want, "tasks")},
-		{"NotesDir", NotesDir, filepath.Join(want, "notes")},
 		{"DatabasePath", DatabasePath, filepath.Join(want, "reckon.db")},
-		{"LogDir", LogDir, filepath.Join(want, "logs")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

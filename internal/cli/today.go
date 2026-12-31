@@ -6,10 +6,6 @@
 // deterministic, scriptable actuation verbs (`rk today act <ref> <key>
 // [arg]`, `rk today open <ref>`) that write straight through to the task
 // files and reindex.
-//
-// This replaces the legacy DB-journal-backed `rk today`: the
-// `internal/journal` package itself is untouched (still used by
-// week/schedule/task/tui), only this verb's use of it is retired.
 package cli
 
 import (

@@ -7,10 +7,8 @@ import (
 	"unicode/utf8"
 )
 
-// maxSlugBytes caps a generated slug's length, matching the legacy
-// internal/parser.NormalizeSlug precedent (MaxSlugLength = 200) without
-// importing across the legacy/v1 package boundary (plan.md "Where the
-// slugify helper lives").
+// maxSlugBytes caps a generated slug's length, leaving room for a suffix
+// within the 255-byte file name limit.
 const maxSlugBytes = 200
 
 // reservedSlugs are slugs that would collide with tool-generated artifacts.
