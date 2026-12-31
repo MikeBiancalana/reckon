@@ -17,6 +17,8 @@
 package acceptance
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -685,4 +687,43 @@ func TestQuiet_EnvLogLevelLoses(t *testing.T) {
 			t.Errorf("stderr contains init log line under --quiet with RECKON_DEBUG=1:\n%s", stderr)
 		}
 	})
+}
+
+// /dev/null is a character device, as a terminal is. Agents and cron jobs
+// attach it to stdin and stdout, so it must never count as a terminal.
+func TestPrompts_NeverOpenOnDevNull(t *testing.T) {
+	v := newVault(t)
+	v.run(t, "todo", "add", "buy milk")
+
+	onDevNull := func(args ...string) (string, error) {
+		null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatalf("open %s: %v", os.DevNull, err)
+		}
+		defer null.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		var stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, rkBin, args...)
+		cmd.Env = append(os.Environ(), "RECKON_VAULT="+v.dir, "RECKON_CACHE="+v.cache, "RECKON_AUTHOR=acceptance")
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = null, null, &stderr
+		err = cmd.Run()
+		if ctx.Err() != nil {
+			t.Fatalf("rk %s: still running after 20s", strings.Join(args, " "))
+		}
+		return stderr.String(), err
+	}
+
+	if stderr, err := onDevNull("todo", "list"); err != nil {
+		t.Errorf("todo list: %v\nstderr: %s", err, stderr)
+	}
+	for _, args := range [][]string{{"add"}, {"todo", "add"}, {"note", "add"}} {
+		stderr, err := onDevNull(args...)
+		if err == nil {
+			t.Errorf("%v: succeeded with nothing to add", args)
+		}
+		if strings.Contains(stderr, "TTY") {
+			t.Errorf("%v: tried to open a terminal\nstderr: %s", args, stderr)
+		}
+	}
 }

@@ -9,7 +9,7 @@
 | CLI-5 | Resource verbs are the same everywhere: `add`, `list`, `show`, `edit`, `delete`. | built | — |
 | CLI-6 | A refused command changes nothing. | built | TestTodoCommands_RejectAmbiguousAliasWithoutMutating, TestNoteEdit_RejectsNoChangesAndInvalidStageWithoutWriting |
 | CLI-9 | Errors and help tell the caller what to do next. | drift: many errors, such as "not found", only state the failure (untracked) | — |
-| CLI-7 | Prompts open only on a real terminal, and `--no-input` disables them. Scripts and agents never hang on one. | built | — |
+| CLI-7 | Prompts open only on a real terminal, and `--no-input` disables them. Scripts and agents never hang on one. | built | TestPrompts_NeverOpenOnDevNull |
 | CLI-8 | A normal run prints no log lines. | built | TestBaseline_SuppressesInitLog |
 | TUI-1 | A TUI is a small interactive view for one verb, and writes through the same code as the plain command. | built | TestMakeMarkDoneFunc_EphemeralPersists |
 | TUI-2 | Everything a TUI draws fits the terminal, at common sizes such as 80x24 and 120x40 and after a resize. | drift: `rk tui` loses its top rows (reckon-nzk3) | — |

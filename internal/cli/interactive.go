@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/MikeBiancalana/reckon/internal/tui/components"
+	"github.com/charmbracelet/x/term"
 )
 
 // isInteractive reports whether both stdin and stdout are attached to a
@@ -14,15 +15,13 @@ import (
 // garbled output. A package-level var (mirrors todoNow, todo.go) so tests
 // can stub it -- os.Stat can't be faked directly.
 var isInteractive = func() bool {
-	return isCharDevice(os.Stdin) && isCharDevice(os.Stdout)
+	return isTerminal(os.Stdin) && isTerminal(os.Stdout)
 }
 
-func isCharDevice(f *os.File) bool {
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
+// isTerminal asks the terminal driver. The file mode is not enough: /dev/null
+// is a character device too.
+func isTerminal(f *os.File) bool {
+	return term.IsTerminal(f.Fd())
 }
 
 // promptGuard is wired into components.PromptGuard (init below) so the
