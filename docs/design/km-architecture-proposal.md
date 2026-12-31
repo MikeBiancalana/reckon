@@ -1,5 +1,8 @@
 # Knowledge-Management Architecture — Research & Proposal
 
+> **Reasoning record, not the spec.** The current design is [spec/](spec/README.md), which wins
+> where the two disagree.
+
 > Author: **Luhmann** (research peer, Fable model) · Date: 2026-07-09 · Status: PROPOSED
 > Commissioned via Gilbert. Brief: `.km-research-brief.md`. Builds on Godfrey's assessments
 > (`composable-redesign-assessment.md`, 2026-06-22; `reckon-redesign_2026-06-15.md`) rather than re-deriving them.

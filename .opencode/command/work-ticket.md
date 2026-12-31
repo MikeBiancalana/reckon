@@ -9,6 +9,6 @@ Create a new worktree for the ticket under `~/repos/reckon/.worktrees` and creat
 
 Use the Build agent to implement the feature. Commit progress incrementally with clear, concise commit messages following the repository's style. After each significant commit, have the code-reviewer agent review the code changes, addressing any issues or suggestions until satisfied.
 
-Once complete, push the branch and create a PR using `gh pr create --base main`. Squash and merge the PR using `gh pr merge <number> --squash`. Clean up the worktree. Mark the ticket as done with `bd close <id>` and sync beads.
+Once complete, push the branch and create a PR using `fj pr create --base main --body-file <file> "Title"`. Squash and merge the PR using `fj pr merge <number> --method squash --delete` once CI is green. Clean up the worktree. Mark the ticket as done with `bd close <id>` and sync beads.
 
 If no ready tickets, inform the user.

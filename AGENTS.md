@@ -6,10 +6,10 @@ Reckon is being rebuilt as a set of **UNIX-composable personal-knowledge tools**
 checklist) over a shared plain-text + git substrate, with a derived SQLite property-graph index.
 Go, multi-call `rk` binary (Cobra), Bubble Tea for TUI porcelains.
 
-**Authoritative design: [`docs/design/composable-redesign.md`](docs/design/composable-redesign.md)**
-(read its "Status & resuming — start here" section). Doc map with live/superseded/historical status:
-[`docs/design/INDEX.md`](docs/design/INDEX.md). Architecture research + roadmap additions:
-[`docs/design/km-architecture-proposal.md`](docs/design/km-architecture-proposal.md).
+**Authoritative design: [`docs/design/spec/`](docs/design/spec/README.md)** — short numbered claims,
+each with its status and the test that guards it. Read its README, then only the files for the area
+you are changing. Cite claim IDs in tickets and PRs. Doc map for everything else:
+[`docs/design/INDEX.md`](docs/design/INDEX.md).
 
 **Core principles:**
 - Plain-text markdown files are truth; the SQLite index is derived, disposable, per-device, never synced.
@@ -17,7 +17,7 @@ Go, multi-call `rk` binary (Cobra), Bubble Tea for TUI porcelains.
   Obsidian-flavored wikilinks. A file holds 1..N nodes; per-tool `parse`/`serialize` pairs are the
   keystone (byte-preserving round-trip is a **gated invariant** — see `internal/node`).
 - A todo's body follows a git-commit shape (first non-empty line = subject/title, optional blank
-  line, remainder = body) — see `docs/design/composable-redesign.md` (`### Fields`). Other node
+  line, remainder = body) — see `docs/design/spec/todo.md`. Other node
   types don't share this convention yet; `note` uses an explicit `props['title']` instead.
 - Hard separation of types: log entries ≠ tasks ≠ notes. Tasks have a real lifecycle (open→done in
   place, org-style recurrence via stored `scheduled` cursor, ephemeral/durable split).
@@ -25,18 +25,13 @@ Go, multi-call `rk` binary (Cobra), Bubble Tea for TUI porcelains.
   read-only `rk query` (SQL over stable views); writes only through validating verbs.
 - Model-free core; AI behaviors are porcelains.
 
-## Current State (2026-07, composable v1)
+## Current State
 
-✅ **Shipped:** `rk` dispatcher + vault/config (T0) · canonical node package (T1) · property-graph
-index + reconcile (T2) · `rk query` (T3) · `rk todo` durable+ephemeral · `rk log` (T4) ·
-recurrence (T6) · `rk adopt` · checklist-run TUI.
+The design spec records what is built, what has drifted from the design, and what is unbuilt:
+`go test -v ./docs/design/spec/`. `bd ready` lists open work. Trust those over any prose.
 
-⬜ **Open v1:** `rk today` agenda (T7, reckon-liml) · **note tool (T8, reckon-ih5g)** ·
-DB-primary→text-truth migration (T9, reckon-s6oh) · MCP porcelain (T10) · `rk-brief` seam (T11).
-
-⚠️ **Transition caveat:** parts of `internal/` (journal sections, per-type tables, gen-1 TUI) are
-pre-redesign code awaiting the T9 truth-inversion. When old code contradicts the design doc, the
-design doc wins. Check `bd ready` / `bd show <id>` for live task state — not the lists in any doc.
+Some of `internal/` predates the redesign: `journal`, `service`, `storage`, `time` and parts of
+`checklist`. When that code contradicts the spec, the spec wins.
 
 ## Quick Start
 
@@ -203,7 +198,7 @@ git commit -m "feat: description"
 bd close <issue-id>
 bd sync
 git push -u origin <issue-id>
-gh pr create --base main
+fj pr create --base main --body-file <file> "Title"
 ```
 
 **Critical rules:**
@@ -224,7 +219,7 @@ cd ../<issue-id>/
 bd update <issue-id> --claim
 # ... work ...
 git push -u origin <issue-id>
-gh pr create --base main
+fj pr create --base main --body-file <file> "Title"
 ```
 
 **Benefits:**
@@ -364,7 +359,7 @@ bd update reckon-abc --claim
 git add . && git commit -m "..."
 bd close reckon-abc
 bd sync && git push
-gh pr create --base main
+fj pr create --base main --body-file <file> "Title"
 ```
 
 ### Multi-Agent, Parallel Issues
@@ -394,7 +389,8 @@ bd update reckon-new --claim          # Switch to new issue
 ## Additional Resources
 
 - **docs/design/INDEX.md** - Doc map (live / superseded / historical) — start here for design questions
-- **docs/design/composable-redesign.md** - THE current design
+- **docs/design/spec/README.md** - THE current design
+- **docs/design/composable-redesign.md** - Reasoning behind the design, and rejected alternatives
 - **README.md** - User-facing product documentation (describes gen-1 surface; rewrite pending v1)
 - **QUICKSTART.md** - Quick reference guide
 - **docs/bd-usage.md** - Full beads workflow

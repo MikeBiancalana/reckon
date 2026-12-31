@@ -248,7 +248,7 @@ git add .
 git commit -m "feat: implement feature"
 bd sync                           # Sync beads
 git push -u origin reckon-abc     # Push your branch
-gh pr create --base main          # Create PR
+fj pr create --base main --body-file <file> "Title"  # Create PR
 ```
 
 **Cleaning up:**

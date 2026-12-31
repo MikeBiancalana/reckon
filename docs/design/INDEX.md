@@ -1,18 +1,18 @@
 # Reckon design docs — the map
 
-> One line per doc, status-first. Agents: read **composable-redesign.md** for current direction;
-> everything else is context. Updated 2026-07-09 (Luhmann).
+> One line per doc, status-first. Agents: read **[spec/](spec/README.md)** for what reckon should be.
+> Everything else explains how it got there.
 
 ## LIVE — current direction
 
-- **[composable-redesign.md](composable-redesign.md)** — THE design. UNIX-composable tools over
-  plain-text + git; canonical node; disposable SQLite property-graph index. Has a "Status &
-  resuming (start here)" section, full decision log, and the 2026-06-22 amendments folded in.
-  Build state: v1 T0–T6 shipped; T7/T8/T9 open (`bd ready`).
-- **[km-architecture-proposal.md](km-architecture-proposal.md)** — 2026-07-09 research + proposal
-  (Luhmann): OKF/Karpathy-brain analysis; confirms the composable direction (Option A); adds T8
-  note-format conventions (OKF-conformant), maturity stages, schema file, `rk export --okf`,
-  `rk lint`, harness-hook capture, `rk prime`.
+- **[spec/](spec/README.md)** — THE design: numbered claims with status and guarding tests.
+
+## LIVE — reasoning behind the spec
+
+- **[composable-redesign.md](composable-redesign.md)** — why the design is what it is: options
+  weighed, decision log, 2026-06-22 amendments.
+- **[km-architecture-proposal.md](km-architecture-proposal.md)** — research and reasoning for notes,
+  sharing, feeds, migration off Logseq.
 
 ## LIVE — companions to the design (read with it)
 
@@ -51,4 +51,4 @@
   [../agents/](../agents/) (work-ticket pipeline roles)
 
 > Caveat: gen-1 docs and some operational docs describe subsystems the truth-inversion (v1-T9)
-> will replace. When an operational doc contradicts composable-redesign.md, the design doc wins.
+> will replace. When an operational doc contradicts the spec, the spec wins.
