@@ -51,15 +51,17 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// vault is one throwaway RECKON_VAULT + RECKON_CACHE pair.
+// vault is one throwaway RECKON_VAULT + RECKON_CACHE + RECKON_DATA_DIR set.
+// Checklists live under the data dir, not the vault.
 type vault struct {
 	dir   string
 	cache string
+	data  string
 }
 
 func newVault(t *testing.T) *vault {
 	t.Helper()
-	return &vault{dir: t.TempDir(), cache: t.TempDir()}
+	return &vault{dir: t.TempDir(), cache: t.TempDir(), data: t.TempDir()}
 }
 
 // run executes rk with the vault's environment and fails the test on a
@@ -85,6 +87,7 @@ func (v *vault) exec(args ...string) (stdout, stderr string, err error) {
 	cmd.Env = append(os.Environ(),
 		"RECKON_VAULT="+v.dir,
 		"RECKON_CACHE="+v.cache,
+		"RECKON_DATA_DIR="+v.data,
 		"RECKON_AUTHOR=acceptance",
 	)
 	var out, errb strings.Builder
@@ -101,6 +104,7 @@ func (v *vault) execEnv(extraEnv []string, args ...string) (stdout, stderr strin
 	cmd.Env = append(os.Environ(),
 		"RECKON_VAULT="+v.dir,
 		"RECKON_CACHE="+v.cache,
+		"RECKON_DATA_DIR="+v.data,
 		"RECKON_AUTHOR=acceptance",
 	)
 	cmd.Env = append(cmd.Env, extraEnv...)
@@ -472,6 +476,72 @@ func TestToday_ActCompletesInPlace(t *testing.T) {
 	if out := v.run(t, "today", "--json"); strings.Contains(out, id) {
 		t.Errorf("completed todo still on the agenda:\n%s", out)
 	}
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Checklists
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Listing templates reports each one's own items, in order, in every output
+// mode, and follows an edit.
+func TestChecklist_ListReportsEachTemplatesItems(t *testing.T) {
+	t.Parallel()
+	v := newVault(t)
+
+	v.run(t, "checklist", "add", "release", "--item", "tag", "--item", "build", "--item", "announce")
+	v.run(t, "checklist", "add", "morning", "--item", "coffee")
+
+	type template struct {
+		Name  string `json:"name"`
+		Items []struct {
+			Text string `json:"text"`
+		} `json:"items"`
+	}
+	check := func(want map[string][]string) {
+		t.Helper()
+
+		text := v.run(t, "checklist", "list")
+		for name, items := range want {
+			if line := fmt.Sprintf("%s  (%d items)", name, len(items)); !strings.Contains(text, line) {
+				t.Errorf("checklist list missing %q:\n%s", line, text)
+			}
+		}
+
+		var fromJSON []template
+		out := v.run(t, "checklist", "list", "--json")
+		if err := json.Unmarshal([]byte(out), &fromJSON); err != nil {
+			t.Fatalf("checklist list --json: unmarshal %q: %v", out, err)
+		}
+		var fromNDJSON []template
+		out = v.run(t, "checklist", "list", "--ndjson")
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			var tpl template
+			if err := json.Unmarshal([]byte(line), &tpl); err != nil {
+				t.Fatalf("checklist list --ndjson: unmarshal %q: %v", line, err)
+			}
+			fromNDJSON = append(fromNDJSON, tpl)
+		}
+
+		for mode, templates := range map[string][]template{"--json": fromJSON, "--ndjson": fromNDJSON} {
+			if len(templates) != len(want) {
+				t.Errorf("checklist list %s: %d templates, want %d", mode, len(templates), len(want))
+			}
+			for _, tpl := range templates {
+				var got []string
+				for _, item := range tpl.Items {
+					got = append(got, item.Text)
+				}
+				if strings.Join(got, ",") != strings.Join(want[tpl.Name], ",") {
+					t.Errorf("checklist list %s: %s items = %q, want %q", mode, tpl.Name, got, want[tpl.Name])
+				}
+			}
+		}
+	}
+
+	check(map[string][]string{"release": {"tag", "build", "announce"}, "morning": {"coffee"}})
+
+	v.run(t, "checklist", "edit", "morning", "--item", "tea", "--item", "stretch")
+	check(map[string][]string{"release": {"tag", "build", "announce"}, "morning": {"tea", "stretch"}})
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 # Acceptance suite — daily-driver workflows over the real binary
 
 System tests for the composable v1: `TestMain` builds the actual `rk` binary
-once, each test gets a throwaway vault + cache, and every assertion is made
+once, each test gets a throwaway vault + cache + data dir, and every assertion is made
 against **what the binary leaves on disk or emits as JSON** — never against
 internal packages. If the internals are refactored wholesale and these still
 pass, the daily driver still works; if a behavior a workflow depends on
@@ -28,6 +28,7 @@ Not run by a bare `go test ./...`, because it is build-tagged. CI runs it as its
 | `TestQuery_CrossTypeGraphReadOnly` | one graph across log/todo/note types; non-SELECT rejected |
 | `TestToday_AgendaSurfacesActionableOnly` | T7 agenda: overdue + scheduled-today in; future, unscheduled, done out |
 | `TestToday_ActCompletesInPlace` | agenda as actuator: `act <ref> x` closes in place + writes the `did::` audit entry; item leaves the agenda |
+| `TestChecklist_ListReportsEachTemplatesItems` | template listing: each template's own items, in text, `--json` and `--ndjson`, before and after an edit |
 | `TestDailyDriver_EndToEnd` | the composed day: capture → todo → note linking the todo by ULID → done → cross-type edge queryable → day file tells the story |
 
 ## Extending

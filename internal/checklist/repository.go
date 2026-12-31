@@ -150,7 +150,7 @@ func (r *Repository) GetTemplateItems(templateID string) ([]TemplateItem, error)
 	return items, nil
 }
 
-// ListTemplates returns all templates ordered by name.
+// ListTemplates returns all templates ordered by name, including their items.
 func (r *Repository) ListTemplates() ([]*Template, error) {
 	rows, err := r.db.DB().Query(
 		`SELECT id, name, created_at, updated_at FROM checklist_templates ORDER BY name ASC`,
@@ -173,6 +173,14 @@ func (r *Repository) ListTemplates() ([]*Template, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to iterate templates: %w", err)
+	}
+
+	for _, t := range templates {
+		items, err := r.GetTemplateItems(t.ID)
+		if err != nil {
+			return nil, err
+		}
+		t.Items = items
 	}
 	return templates, nil
 }
