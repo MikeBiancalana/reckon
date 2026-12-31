@@ -98,6 +98,9 @@ it waits on a person. A branch named after the ticket means it is taken, so chec
 `git ls-remote origin <id>` before starting one yourself. A PR titled `WIP: Blocked` holds what the
 loop tried and why it stopped; to have it try again, close that PR and delete the branch.
 
+When a bug turns out to come from an earlier ticket's change, link it with
+`--deps caused-by:<id>`. The loop's quality is measured by those links.
+
 ## Code style
 
 - `gofmt`. Imports: stdlib, third-party, internal, with a blank line between groups.
