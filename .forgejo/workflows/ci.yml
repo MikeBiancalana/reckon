@@ -1,0 +1,24 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: gondolin
+    steps:
+      # Plain git, because the runner cannot reach the sites that host actions.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git -c credential.helper='!f() { echo username=token; echo "password=$TOKEN"; }; f' \
+            fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - run: go vet ./...
+      - run: go build -o rk ./cmd/rk
+      - run: go test ./...
+      - run: go test -tags integration ./tests/...
+      - run: go test -tags acceptance ./tests/acceptance/...
