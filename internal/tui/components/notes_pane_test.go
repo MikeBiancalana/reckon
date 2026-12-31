@@ -20,11 +20,11 @@ func TestNewNotesPane(t *testing.T) {
 		t.Error("new NotesPane should not be focused initially")
 	}
 
-	if np.outgoingLinks != nil && len(np.outgoingLinks) > 0 {
+	if len(np.outgoingLinks) > 0 {
 		t.Error("new NotesPane should have no outgoing links initially")
 	}
 
-	if np.backlinks != nil && len(np.backlinks) > 0 {
+	if len(np.backlinks) > 0 {
 		t.Error("new NotesPane should have no backlinks initially")
 	}
 

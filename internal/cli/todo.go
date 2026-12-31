@@ -923,27 +923,6 @@ func doneRecurringTodo(vaultDir string, n *node.Node, foundPath, ref, repeatCook
 	return res, nil
 }
 
-// loadDurableTodoAt reads and parses the file at path. A nonexistent file is
-// reported as (nil, "", nil) — not an error — so callers can fall back to a
-// search. CRLF files are refused (mirrors adopt.go, reckon-vj55).
-func loadDurableTodoAt(verb, path string) (*node.Node, string, error) {
-	raw, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return nil, "", nil
-	}
-	if err != nil {
-		return nil, "", fmt.Errorf("%s: read %s: %w", verb, path, err)
-	}
-	if bytes.Contains(raw, []byte("\r\n")) {
-		return nil, "", fmt.Errorf("%s: CRLF line endings are not supported (reckon-vj55): %s", verb, path)
-	}
-	n, err := node.Parse(raw)
-	if err != nil {
-		return nil, "", fmt.Errorf("%s: parse %s: %w", verb, path, err)
-	}
-	return n, path, nil
-}
-
 // findDurableTodoByRefOrAlias gathers every durable todo whose ULID, alias,
 // or supported simple file stem matches ref. File-stem candidates are collected
 // before reading or parsing so broken files cannot be ignored in favor of a

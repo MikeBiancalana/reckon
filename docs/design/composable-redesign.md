@@ -573,7 +573,7 @@ Everything else reduces to that pair:
 - **resolve** = query the index.
 
 > **GATING (added 2026-06-22 — post-assessment). → PASSED 2026-06-23**, see
-> `spike-roundtrip-verdict.md` + `internal/spike/roundtrip/` (round-trip identity,
+> `spike-roundtrip-verdict.md` (round-trip identity,
 > surgical span edits, group-file sibling preservation, ~396k-exec fuzz, 0
 > failures). This pair is the keystone, and
 > it is **not "downhill / Group B."** Under files-as-truth, a `serialize` bug

@@ -1,7 +1,8 @@
 # Spike verdict — parse/serialize round-trip + span-local write-back
 
 > Status: **PASS — the load-bearing bet holds.** Gating Group-A spike
-> (`reckon-k9ff`, watch-item #1). Code: `internal/spike/roundtrip/`.
+> (`reckon-k9ff`, watch-item #1). The code became
+> `internal/node`; the spike itself is in git history.
 > Date: 2026-06-23.
 
 ## Question

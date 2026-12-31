@@ -16,14 +16,6 @@ var (
 	focusedNotePaneStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("11"))
 
-	notePaneTitleStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.Color("205")).
-				Bold(true)
-
-	focusedNotePaneTitleStyle = lipgloss.NewStyle().
-					Foreground(lipgloss.Color("11")).
-					Bold(true)
-
 	sectionHeaderStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("205")).
 				Bold(true)

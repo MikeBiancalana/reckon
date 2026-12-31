@@ -126,7 +126,7 @@ func TestNoJournalOrServiceImports_ParsesEveryFile(t *testing.T) {
 	if count == 0 {
 		t.Fatalf("walk visited zero .go files under %s — working-directory assumption is wrong", root)
 	}
-	// components/ alone (task_list.go, log_view.go, note_picker.go,
+	// components/ alone (log_view.go, note_picker.go,
 	// notes_pane.go, task_picker.go, date_picker.go, ...) is well over a
 	// handful of files; a suspiciously low count would also indicate the
 	// walk isn't reaching ./components.

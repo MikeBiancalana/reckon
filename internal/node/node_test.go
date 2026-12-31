@@ -7,8 +7,7 @@ import (
 )
 
 // --- Adversarial corpus: real-shaped Obsidian / Logseq / agent input ---------
-// Carried verbatim from the gating spike (internal/spike/roundtrip). These are
-// the contract: any change to the parser must keep them green.
+// These are the contract: any change to the parser must keep them green.
 
 const noteObsidian = `---
 id: 01J9Z3K7Q2W8XR4M6N0V5BYHED
@@ -317,7 +316,7 @@ func TestSpanLocalEditIsSurgical(t *testing.T) {
 	}
 }
 
-// SetField on a missing/non-scalar key errors (spike scope contract).
+// SetField on a missing/non-scalar key errors (scope contract).
 func TestSetFieldMissingKey(t *testing.T) {
 	n, err := Parse([]byte(todoItem))
 	if err != nil {

@@ -10,9 +10,7 @@
 // Fixture style: a temp "legacy data root" (tasks/, notes/, journal/
 // subdirectories plus a SQLite reckon.db for notes and checklists) paired
 // with a temp, empty "vault" destination -- mirroring the fixture-DB +
-// fixture-file pattern internal/cli/adopt_test.go and
-// internal/spike/roundtrip/roundtrip_test.go use for other packages'
-// end-to-end tests, but scoped to the legacy -> vault shape this package
+// fixture-file pattern internal/cli/adopt_test.go uses, but scoped to the legacy -> vault shape this package
 // converts between.
 package textmigrate
 

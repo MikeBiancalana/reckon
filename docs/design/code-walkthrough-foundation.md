@@ -42,7 +42,6 @@ render, index, query. That's the whole spine.
 | `internal/config` | pure vault/cache path resolution | light |
 | `internal/output` | json/ndjson/pretty `Writer` | light |
 | `internal/cli/dispatch.go` | git-style `rk-<name>` PATH dispatch | light |
-| `internal/spike/roundtrip` | the gating spike `node` grew out of | light |
 | `cmd/rk/main.go` | the binary entry point | light |
 
 > GO: **Project layout.** `cmd/<binary>/main.go` is the conventional home for an
@@ -701,13 +700,6 @@ func main() {
 > from a test; you can't easily test `main`). Note: `os.Exit` skips deferred funcs,
 > which is why the library code avoids `os.Exit` and returns errors up to here.
 
-### 4.5 `internal/spike/roundtrip` — where it began
-
-This is the original gating spike (`reckon-k9ff`) that *proved* byte-preserving
-write-back before any of `node` existed. It's kept as the historical proof; `node`
-is its productionised form. Worth reading right after §1 to see the idea in its
-smallest form.
-
 ---
 
 ## 5. Cross-cutting Go idioms (recap)
@@ -727,11 +719,10 @@ The patterns you'll see repeated, now that you've met them in context:
 
 ## 6. Suggested reading order
 
-1. `internal/spike/roundtrip/roundtrip.go` — the idea, smallest form.
-2. `internal/node/node.go` → `render.go` → `envelope.go` → `parser.go` → `ulid.go` — the keystone.
-3. `internal/index/schema.go` → `index.go` → `reconcile.go` → `lock_*.go` — the projection.
-4. `internal/cli/query.go` — the read surface.
-5. `internal/config`, `internal/output`, `internal/cli/dispatch.go`, `cmd/rk/main.go` — the frame.
+1. `internal/node/node.go` → `render.go` → `envelope.go` → `parser.go` → `ulid.go` — the keystone.
+2. `internal/index/schema.go` → `index.go` → `reconcile.go` → `lock_*.go` — the projection.
+3. `internal/cli/query.go` — the read surface.
+4. `internal/config`, `internal/output`, `internal/cli/dispatch.go`, `cmd/rk/main.go` — the frame.
 
 For *why* any of it is shaped this way, the design record is `composable-redesign.md`
 (start at "Status & resuming"); the per-package contracts live in each package's

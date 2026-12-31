@@ -14,10 +14,6 @@
 // a per-tool parser's job) and is dropped from props. Resolution of alias/ULID
 // targets is the index's job, not the parser's.
 //
-// Productionized from the gating spike internal/spike/roundtrip (PASSED:
-// round-trip identity, surgical span edits, group-file sibling preservation,
-// ~396k-exec fuzz, 0 failures).
-//
 // FORMAT COUPLING: parseFrontmatter/deriveView/extractBody/SplitEntries below
 // are markdown-syntax-specific (frontmatter, [[wikilinks]], fenced code, ATX
 // `## ` headers), and Render (render.go) emits markdown. None of that is
@@ -94,8 +90,8 @@ type Node struct {
 var (
 	// A scalar frontmatter line: key, the gap after the colon, then the value.
 	// Captures so we can compute the value's exact byte span. Single-line scalar
-	// values only (no |/> block scalars, no nested maps) — matches the proven
-	// spike. A bare `key:` (empty value) followed by indented `- item`
+	// values only (no |/> block scalars, no nested maps).
+	// A bare `key:` (empty value) followed by indented `- item`
 	// continuation lines is handled separately (see parseFrontmatter/
 	// scanBlockList) by synthesizing an equivalent flow value before it ever
 	// reaches this regex. See internal/node/AGENTS.md for the full supported

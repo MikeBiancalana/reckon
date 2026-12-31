@@ -109,13 +109,8 @@ func FormatDate(t time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-// NextWeekday returns the next occurrence of the specified weekday
-// weekday should be one of: mon, tue, wed, thu, fri, sat, sun
-func NextWeekday(weekday string) (time.Time, error) {
-	return nextWeekdayWithNow(weekday, time.Now())
-}
-
-// nextWeekdayWithNow is an internal function that accepts a "now" parameter for testing
+// nextWeekdayWithNow returns the next occurrence after now of weekday, one of:
+// mon, tue, wed, thu, fri, sat, sun
 func nextWeekdayWithNow(weekday string, now time.Time) (time.Time, error) {
 	weekday = strings.ToLower(strings.TrimSpace(weekday))
 

@@ -43,9 +43,8 @@ func buildLoggerConfig(isTUIMode bool) logger.Config {
 	}
 
 	if cfg.Level == "" {
-		// No explicit --log-level. --quiet raises the floor to WARN, suppressing
-		// INFO (incl. the "reckon initialized" banner) and below. --quiet beats
-		// LOG_LEVEL/RECKON_DEBUG: flag > env, matching --log-level's own precedence.
+		// No explicit --log-level. --quiet raises the floor from WARN
+		// to ERROR and beats LOG_LEVEL/RECKON_DEBUG: flag > env, matching --log-level's own precedence.
 		switch {
 		case quietFlag:
 			cfg.Level = "ERROR"
@@ -93,7 +92,7 @@ func init() {
 	RootCmd.PersistentFlags().StringVar(&dateFlag, "date", "", "Date to operate on in YYYY-MM-DD format")
 	RootCmd.PersistentFlags().BoolVarP(&quietFlag, "quiet", "q", false, "Suppress non-essential output")
 	RootCmd.PersistentFlags().StringVar(&logFileFlag, "log-file", "", "Path to log file (default: ~/.reckon/logs/reckon.log in TUI mode, stderr otherwise)")
-	RootCmd.PersistentFlags().StringVar(&logLevelFlag, "log-level", "", "Log level: DEBUG, INFO, WARN, ERROR (default: INFO)")
+	RootCmd.PersistentFlags().StringVar(&logLevelFlag, "log-level", "", "Log level: DEBUG, INFO, WARN, ERROR (default: WARN)")
 	RootCmd.PersistentFlags().BoolVar(&jsonFlag, "json", false, "Output as JSON")
 	RootCmd.PersistentFlags().BoolVar(&ndjsonFlag, "ndjson", false, "Output as newline-delimited JSON")
 	RootCmd.PersistentFlags().StringVar(&vaultFlag, "vault", "", "Override vault directory (default: $RECKON_VAULT or ~/reckon)")
