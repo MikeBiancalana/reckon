@@ -1,5 +1,8 @@
 # Storage Subsystem Guide
 
+> **Gen-1 code.** Used by `rk migrate legacy` and, until reckon-fnqs.13, by checklists. The commands and flows described here are gone from `rk`. Kept only until
+> reckon-yply decides its fate; do not extend it.
+
 ## Overview
 
 The storage layer provides database access via SQLite. The database is a **derived index** built from markdown files—it can always be rebuilt.

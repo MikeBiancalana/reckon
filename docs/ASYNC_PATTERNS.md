@@ -680,8 +680,5 @@ func TestAsyncOperation(t *testing.T) {
 
 ## Related Files
 
-- `internal/tui/model.go` - Main model with async patterns and closure capture documentation
+- `internal/cli/tui_model.go` - Main model
 - `internal/tui/components/log_view.go` - Component with log note message patterns
-- `internal/sync/watcher.go` - File watching with channel-based notifications
-- `internal/journal/service.go` - Service layer (synchronous, not thread-safe)
-- `tests/integration_test.go` - Integration tests including async patterns

@@ -139,7 +139,7 @@ return func() tea.Msg {
 **Preflight check:** Manual review of tea.Cmd functions for closure patterns
 
 **Added to guides:**
-- ✅ internal/tui/AGENTS.md - Critical async pattern (prominent warning)
+- ✅ docs/ASYNC_PATTERNS.md - Critical async pattern (prominent warning)
 - ✅ docs/agents/implementer.md - TUI-specific patterns
 
 ---
@@ -165,7 +165,7 @@ if m.taskList != nil {
 **Preflight check:** Look for component access patterns without nil checks
 
 **Added to guides:**
-- ✅ internal/tui/AGENTS.md - Component lifecycle section
+- ✅ docs/ASYNC_PATTERNS.md - Component lifecycle section
 - ⚠️ TODO: Add example of proper component initialization
 
 ---

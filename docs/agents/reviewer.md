@@ -279,7 +279,7 @@ Date: [timestamp]
 
 ### Explain Why
 ❌ "Don't do this"
-✅ "This pattern breaks encapsulation (see internal/tui/AGENTS.md section 3.2). Use message passing instead."
+✅ "This pattern breaks encapsulation (see docs/ASYNC_PATTERNS.md). Use message passing instead."
 
 ### Suggest Solutions
 ❌ "This is wrong"

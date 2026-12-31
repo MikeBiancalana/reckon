@@ -10,7 +10,7 @@
 1. Ticket details: `bd show <ticket-id>`
 2. Top-level architecture: `AGENTS.md` (sections: Domain Concepts, Current State)
 3. Subsystem guide for relevant area (determined from ticket):
-   - TUI work → `internal/tui/AGENTS.md`
+   - TUI work → `docs/ASYNC_PATTERNS.md`
    - Parser/format → `internal/journal/AGENTS.md`
    - CLI commands → `internal/cli/AGENTS.md`
    - Database → `internal/storage/AGENTS.md`

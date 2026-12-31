@@ -41,16 +41,16 @@ export RECKON_DEBUG=1  # Equivalent to LOG_LEVEL=DEBUG
 
 ## Behavior by Mode
 
-### TUI Mode (default `rk` command)
+### TUI Mode (`rk tui`)
 
-When running the TUI (executing `rk` without subcommands):
+When running the TUI (`rk tui`):
 - Logs are automatically redirected to `~/.reckon/logs/reckon.log`
 - This prevents log output from corrupting the visual display
 - You can override the location with `--log-file`
 
 ### CLI Mode (subcommands)
 
-When running CLI subcommands (e.g., `rk today`, `rk task add`):
+When running CLI subcommands (e.g., `rk today`, `rk todo add`):
 - Logs go to stderr by default
 - Use `--log-file` to redirect to a file
 - Use `--log-level` to control verbosity
@@ -68,7 +68,7 @@ These settings are configured in `internal/logger/logger.go` and can be adjusted
 ## Log Levels
 
 - **DEBUG**: Detailed information for diagnosing issues
-- **INFO**: General informational messages (default)
+- **INFO**: General informational messages
 - **WARN**: Warning messages for potentially harmful situations
 - **ERROR**: Error messages for serious problems
 

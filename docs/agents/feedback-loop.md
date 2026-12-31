@@ -80,7 +80,7 @@ Map each issue to a category:
 |----------|----------|--------------|
 | Error Handling | "error", "wrap", "context" | All AGENTS.md + implementer.md |
 | Resource Management | "close", "defer", "leak" | implementer.md + subsystem guides |
-| TUI Patterns | "closure", "capture", "nil check", "component" | internal/tui/AGENTS.md |
+| TUI Patterns | "closure", "capture", "nil check", "component" | docs/ASYNC_PATTERNS.md |
 | CLI Patterns | "os.Exit", "quiet flag", "validation" | internal/cli/AGENTS.md |
 | Testing | "test", "coverage", "edge case" | TESTING.md + test-writer.md |
 | Performance | "inefficient", "N+1", "cache" | subsystem guides |

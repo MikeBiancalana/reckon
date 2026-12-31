@@ -27,9 +27,6 @@ bd update <issue-id> --claim      # Atomically claim (recommended for parallel a
 
 # Update issue status
 bd update <issue-id> --status done
-
-# Sync with git remote
-bd sync
 ```
 
 ### Working with Issues

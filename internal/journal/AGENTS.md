@@ -1,5 +1,8 @@
 # Journal Subsystem Guide
 
+> **Gen-1 code.** Reached only by `rk migrate legacy`. The commands and flows described here are gone from `rk`. Kept only until
+> reckon-yply decides its fate; do not extend it.
+
 ## Overview
 
 The journal subsystem handles parsing, writing, and managing daily journal files and tasks. It's the core domain logic layer.

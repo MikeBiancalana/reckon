@@ -522,6 +522,10 @@ cd .worktrees/<ticket-id>
 TICKET_TITLE=$(bd show <ticket-id> --json 2>/dev/null | jq -r '.title // empty')
 [ -z "$TICKET_TITLE" ] && TICKET_TITLE="<ticket-id>"
 
+# main takes PRs only, so the ticket's closure travels in this one.
+bd close <ticket-id> --reason "Done in this PR" && scripts/bd-to-branch <ticket-id>
+git add .beads/issues.jsonl && git commit -m "Close <ticket-id>"
+
 git push -u origin HEAD
 PR_BODY=$(mktemp)
 cat > "$PR_BODY" <<EOF
@@ -546,13 +550,11 @@ EOF
 # Prints "created pull request #N: <title>".
 PR_NUM=$(fj pr create --base main --body-file "$PR_BODY" "$TICKET_TITLE (<ticket-id>)" |
   sed -n 's/^created pull request #\([0-9]*\).*/\1/p')
-bd update <ticket-id> --append-notes="PR #$PR_NUM"
 
 echo "PR created. When merged:"
 echo "  fj pr merge $PR_NUM --method squash --delete"
 echo "  git worktree remove .worktrees/<ticket-id>"
 echo "  git branch -D <ticket-id>"
-echo "  bd close <ticket-id>"
 ```
 
 ---

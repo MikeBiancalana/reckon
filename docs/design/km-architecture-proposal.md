@@ -4,7 +4,7 @@
 > where the two disagree.
 
 > Author: **Luhmann** (research peer, Fable model) · Date: 2026-07-09 · Status: PROPOSED
-> Commissioned via Gilbert. Brief: `.km-research-brief.md`. Builds on Godfrey's assessments
+> Commissioned via Gilbert. Builds on Godfrey's assessments
 > (`composable-redesign-assessment.md`, 2026-06-22; `reckon-redesign_2026-06-15.md`) rather than re-deriving them.
 > **Amended 2026-07-09 (PM)** after review with Mike: Option A confirmed; timestamp semantics settled
 > (§4.2); maturity stages + schema file adopted (§4.2.1); `rk lint` + OKF-lint CI (§4.3); agent-session

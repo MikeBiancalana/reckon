@@ -751,65 +751,10 @@ case <-time.After(1 * time.Second):
 }
 ```
 
-## CI/CD Integration
+## CI
 
-### Current State
-
-**Local only:** Tests run manually before pushing
-
-```bash
-# Developer workflow
-go test ./...              # Run all tests
-go test -cover ./...       # Check coverage
-git commit && git push     # Manual quality gate
-```
-
-### Future: GitHub Actions
-
-**Proposed workflow:**
-
-```yaml
-name: Tests
-
-on: [push, pull_request]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v4
-        with:
-          go-version: '1.21'
-
-      - name: Run unit tests
-        run: go test -v ./...
-
-      - name: Run integration tests
-        run: go test -tags integration -v ./tests/
-
-      - name: Generate coverage
-        run: go test -coverprofile=coverage.out ./...
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        with:
-          files: ./coverage.out
-
-      - name: Check coverage threshold
-        run: |
-          coverage=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
-          if (( $(echo "$coverage < 70" | bc -l) )); then
-            echo "Coverage $coverage% is below 70% threshold"
-            exit 1
-          fi
-```
-
-**Benefits:**
-- Automated testing on every push/PR
-- Coverage tracking over time
-- Fail PRs if tests fail or coverage drops
-- Visible test status in GitHub
+`.forgejo/workflows/ci.yml` runs vet, build, unit, integration and acceptance tests on every pull
+request. `main` accepts a pull request only when that run is green.
 
 ## Summary
 
@@ -838,6 +783,5 @@ jobs:
 - Clean up resources
 
 For more details on testing specific subsystems, see:
-- **TUI testing:** `internal/tui/AGENTS.md`
-- **Parser testing:** `internal/journal/AGENTS.md`
-- **Database testing:** `internal/storage/AGENTS.md`
+- **Acceptance tests:** `tests/acceptance/README.md`
+- **Node parsing:** `internal/node/AGENTS.md`

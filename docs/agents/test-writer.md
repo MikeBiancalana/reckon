@@ -10,7 +10,7 @@
 1. Plan document: `ticket-work/<ticket-id>/plan.md`
 2. Testing strategy: `docs/TESTING.md`
 3. Subsystem guide for test patterns:
-   - `internal/tui/AGENTS.md` (TUI testing section)
+   - `docs/ASYNC_PATTERNS.md`
    - `internal/journal/AGENTS.md` (Parser testing section)
    - `internal/cli/AGENTS.md` (CLI testing section)
    - `internal/storage/AGENTS.md` (DB testing section)

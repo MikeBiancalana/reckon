@@ -1,5 +1,8 @@
 # Workflow Scripts
 
+`bd-to-branch` copies ticket changes from bd into the current branch; see
+[docs/bd-usage.md](../docs/bd-usage.md). The rest serve the ticket pipeline.
+
 Helper scripts for the agent workflow pipeline and feedback loop.
 
 ## Feedback Loop Scripts

@@ -10,7 +10,7 @@
 1. Plan document: `ticket-work/<ticket-id>/plan.md`
 2. Test files (if test-first): See what needs to pass
 3. Subsystem guide:
-   - `internal/tui/AGENTS.md`
+   - `docs/ASYNC_PATTERNS.md`
    - `internal/journal/AGENTS.md`
    - `internal/cli/AGENTS.md`
    - `internal/storage/AGENTS.md`
