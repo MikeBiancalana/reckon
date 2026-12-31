@@ -43,12 +43,11 @@ When code contradicts the spec, the spec wins.
 
 ```bash
 go build -o rk ./cmd/rk
-go vet ./...
 go test ./...
-go test -tags acceptance ./tests/acceptance/...
+scripts/gate      # everything CI checks
 ```
 
-CI runs exactly these on every pull request. Prefer an acceptance test, which drives the real
+CI runs `scripts/gate` on every pull request. Prefer an acceptance test, which drives the real
 binary, for anything a user can see. More in [docs/TESTING.md](docs/TESTING.md).
 
 To try `rk` by hand without touching real data, set `RECKON_VAULT`, `RECKON_CACHE` **and**
@@ -86,6 +85,18 @@ command reference, and [docs/bd-usage.md](docs/bd-usage.md) has what is specific
 
 Work is not done until it is pushed. Before pushing again to a branch, check that its PR is still
 open; pushing to a merged branch brings the deleted branch back.
+
+### Tickets for the loop
+
+An unattended loop on another machine works tickets labelled `loop`, one at a time, highest priority
+first. It follows the steps above except that its driver handles git, bd and the PR. It sees only
+what is on `main`, so a new or changed ticket reaches it by pull request
+(`bd update <id> --add-label loop && scripts/bd-to-branch <id>`).
+
+Label a ticket only when its acceptance criteria can be checked by running something, and nothing in
+it waits on a person. A branch named after the ticket means it is taken, so check
+`git ls-remote origin <id>` before starting one yourself. A PR titled `WIP: Blocked` holds what the
+loop tried and why it stopped; to have it try again, close that PR and delete the branch.
 
 ## Code style
 

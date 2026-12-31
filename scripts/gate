@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Everything a change must pass before it merges. CI runs this same script.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+if [ -n "$unformatted" ]; then
+	echo "gofmt needed:" >&2
+	echo "$unformatted" >&2
+	exit 1
+fi
+go vet ./...
+go vet -tags acceptance ./...
+go build -o rk ./cmd/rk
+go test ./...
+go test -tags acceptance ./tests/acceptance/...

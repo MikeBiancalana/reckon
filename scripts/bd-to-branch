@@ -5,7 +5,8 @@ usage: scripts/bd-to-branch <ticket-id>...
 
 bd's data is shared by every worktree, so it can hold other agents' unmerged
 changes, or old copies when the main checkout is behind. Only the named tickets
-are copied, and only when bd's copy is newer than origin/main's. Every other
+are copied, and never a copy older than origin/main's. bd does not change the
+timestamp when only a label changes, so equal timestamps are allowed. Every other
 line keeps the branch's exact bytes, because bd escapes text differently on
 export and would otherwise rewrite unrelated lines.
 """
@@ -42,7 +43,7 @@ def merge(branch, upstream, bd, wanted):
     for k in wanted:
         if k not in bd:
             raise ValueError(f"{k}: bd does not know this ticket")
-        if k in upstream and json.loads(bd[k]) != json.loads(upstream[k]) and updated(bd[k]) <= updated(upstream[k]):
+        if k in upstream and json.loads(bd[k]) != json.loads(upstream[k]) and updated(bd[k]) < updated(upstream[k]):
             raise ValueError(f"{k}: origin/main has a newer copy; bring bd up to date first (docs/bd-usage.md)")
         if k not in branch or json.loads(branch[k]) != json.loads(bd[k]):
             out[k] = bd[k]
