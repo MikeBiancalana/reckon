@@ -1,0 +1,17 @@
+# CLI, TUI and extensions
+
+| ID | Claim | Status | Check |
+|---|---|---|---|
+| CLI-1 | One binary, `rk`, holds every built-in tool. | built | — |
+| CLI-2 | An unknown subcommand `rk foo` runs `rk-foo` from PATH. Work-specific and experimental tools live there. | built | TestFindExternal_Found |
+| CLI-3 | Each tool is its own package, and tools share only nodes and the index. | drift: most tools live together in `internal/cli` (untracked) | — |
+| CLI-4 | Data verbs offer structured output (`--json` or `--ndjson`), and stdout then holds nothing else. | built | TestQuiet_JSONStdoutIntact |
+| CLI-5 | Resource verbs are the same everywhere: `add`, `list`, `show`, `edit`, `delete`. | built | — |
+| CLI-6 | A refused command changes nothing. | built | TestTodoCommands_RejectAmbiguousAliasWithoutMutating, TestNoteEdit_RejectsNoChangesAndInvalidStageWithoutWriting |
+| CLI-9 | Errors and help tell the caller what to do next. | drift: many errors, such as "not found", only state the failure (untracked) | — |
+| CLI-7 | Prompts open only on a real terminal, and `--no-input` disables them. Scripts and agents never hang on one. | built | — |
+| CLI-8 | A normal run prints no log lines. | built | TestBaseline_SuppressesInitLog |
+| TUI-1 | A TUI is a small interactive view for one verb, and writes through the same code as the plain command. | built | TestMakeMarkDoneFunc_EphemeralPersists |
+| TUI-2 | Everything a TUI draws fits the terminal, at common sizes such as 80x24 and 120x40 and after a resize. | drift: `rk tui` loses its top rows (reckon-nzk3) | — |
+| TUI-3 | The keys that work right now are visible on screen. | built | — |
+| TUI-4 | Full-screen `rk tui` is on hold in favour of the small ones. | principle | — |
