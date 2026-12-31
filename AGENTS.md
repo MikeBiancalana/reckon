@@ -198,7 +198,7 @@ git commit -m "feat: description"
 bd close <issue-id>
 bd sync
 git push -u origin <issue-id>
-gh pr create --base main
+fj pr create --base main --body-file <file> "Title"
 ```
 
 **Critical rules:**
@@ -219,7 +219,7 @@ cd ../<issue-id>/
 bd update <issue-id> --claim
 # ... work ...
 git push -u origin <issue-id>
-gh pr create --base main
+fj pr create --base main --body-file <file> "Title"
 ```
 
 **Benefits:**
@@ -359,7 +359,7 @@ bd update reckon-abc --claim
 git add . && git commit -m "..."
 bd close reckon-abc
 bd sync && git push
-gh pr create --base main
+fj pr create --base main --body-file <file> "Title"
 ```
 
 ### Multi-Agent, Parallel Issues

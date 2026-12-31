@@ -55,7 +55,7 @@ For the implementer (and any agent writing Go), additionally:
 
 > **Comment style.** Match the surrounding file's comment density. Comments state constraints and invariants the code can't show — never provenance: no plan.md decision labels, review-issue numbers, ticket IDs, phase names, or model names in code comments. That context lives in the pipeline artifacts and the PR, not the source.
 
-(`ticket-work/**` is marked `linguist-generated` in `.gitattributes`, so GitHub collapses pipeline artifacts in PR diffs — length there costs less than it looks, but the rules above still apply: downstream agents read these docs in full.)
+(`ticket-work/**` is marked `linguist-generated` in `.gitattributes`, so the forge collapses pipeline artifacts in PR diffs — length there costs less than it looks, but the rules above still apply: downstream agents read these docs in full.)
 
 ---
 
@@ -504,7 +504,7 @@ EOF
   To push and create PR:
     cd .worktrees/<ticket-id>
     git push -u origin HEAD
-    gh pr create --base main --title "..." --body "..."   # see below, NOT --fill
+    fj pr create --base main --body-file <file> "Title"   # see below, NOT --autofill
 
   Or to push now, type: yes
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -512,7 +512,9 @@ EOF
 
 **If user confirms push:**
 
-`gh pr create --fill` derives the title/body from git commit metadata. On any branch with more than one commit (every ticket branch, since Phase 2/3/4/5/6 each commit separately), `--fill` does NOT synthesize a summary -- it sets the title to the branch name (dashes turned to spaces, e.g. "reckon qiua") and the body to a bare bullet list of every commit subject line. That is a real, recurring defect observed in practice (reckon-qiua/PR #148 shipped exactly this useless title+body), not a hypothetical -- never use `--fill` here. Build the title/body explicitly from ticket + pipeline artifacts instead:
+Never use `fj pr create --autofill`: on a branch with several commits, which every
+ticket branch has, it titles the PR with the branch name and fills the body with
+commit subjects. Build both from the ticket and the pipeline artifacts:
 
 ```bash
 cd .worktrees/<ticket-id>
@@ -521,9 +523,8 @@ TICKET_TITLE=$(bd show <ticket-id> --json 2>/dev/null | jq -r '.title // empty')
 [ -z "$TICKET_TITLE" ] && TICKET_TITLE="<ticket-id>"
 
 git push -u origin HEAD
-gh pr create --base main \
-  --title "$TICKET_TITLE (<ticket-id>)" \
-  --body "$(cat <<EOF
+PR_BODY=$(mktemp)
+cat > "$PR_BODY" <<EOF
 ## Summary
 
 $(sed -n '/^## Summary/,/^## Files to modify/p' ticket-work/<ticket-id>/plan.md | sed '$d')
@@ -541,13 +542,14 @@ Artifacts: ticket-work/<ticket-id>/ (plan.md, acceptance-criteria.md, review.md)
 
 Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 EOF
-)"
 
-PR_NUM=$(gh pr view --json number -q .number)
-bd update <ticket-id> --notes="PR #$PR_NUM: $(gh pr view --json url -q .url)"
+# Prints "created pull request #N: <title>".
+PR_NUM=$(fj pr create --base main --body-file "$PR_BODY" "$TICKET_TITLE (<ticket-id>)" |
+  sed -n 's/^created pull request #\([0-9]*\).*/\1/p')
+bd update <ticket-id> --append-notes="PR #$PR_NUM"
 
 echo "PR created. When merged:"
-echo "  gh pr merge $PR_NUM --squash"
+echo "  fj pr merge $PR_NUM --method squash --delete"
 echo "  git worktree remove .worktrees/<ticket-id>"
 echo "  git branch -D <ticket-id>"
 echo "  bd close <ticket-id>"
