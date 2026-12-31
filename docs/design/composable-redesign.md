@@ -1,5 +1,8 @@
 # Reckon Redesign — Composable, UNIX-style System
 
+> **Reasoning record, not the spec.** The current design is [spec/](spec/README.md), which wins
+> where the two disagree.
+
 > Status: **architecture complete; mechanics pending.** Living design record.
 > Started: 2026-06-19. Last updated: 2026-06-21.
 
@@ -1516,6 +1519,11 @@ human/agent symmetric. Model-by-config in porcelain (local Ollama / Claude),
 swappable — which is *why* synthesis stays out of core. `rk-brief` = gather
 (deterministic query) + condense (LLM) + present → a `brief` node. See "Design: AI
 as a first-class participant".
+
+### 2026-12-30 — `rk todo done` does not log one-off completions
+Amends the 2026-06-21 default (completion emits a linked `log-entry`). The todo's own file
+already records that it is done, so a log entry duplicates it. Recurring todos still log,
+because advancing the cursor leaves no other record. Easy to revisit.
 
 ## Parking lot / notes
 
