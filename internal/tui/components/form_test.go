@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
@@ -219,7 +220,7 @@ func TestForm_DateFieldValidation(t *testing.T) {
 		{"valid tomorrow", "tm", false},
 		{"valid relative", "+3d", false},
 		{"valid weekday", "mon", false},
-		{"valid absolute", "2026-12-31", false},
+		{"valid absolute", time.Now().AddDate(0, 0, 30).Format("2006-01-02"), false}, // past dates are refused
 		{"invalid empty", "", true},
 		{"invalid format", "invalid", true},
 		{"invalid date", "2026-13-45", true},
