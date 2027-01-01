@@ -41,8 +41,16 @@ var tuiViewContents = []struct {
 }
 
 // loadedTUIModel builds a vault holding count agenda items, todos, log entries
-// and notes, and returns a model that has run its Init loads over it.
+// and notes, and returns a model that has run its Init loads over it. The model
+// has no size yet.
 func loadedTUIModel(t *testing.T, count int, text string) *tuiModel {
+	t.Helper()
+	return loadTUIPanes(t, unloadedTUIModel(t, count, text), count)
+}
+
+// unloadedTUIModel builds the same vault, and returns a model that has neither
+// a size nor any items.
+func unloadedTUIModel(t *testing.T, count int, text string) *tuiModel {
 	t.Helper()
 	vault, _ := setupQueryVault(t)
 	t.Cleanup(resetCLIFlags)
@@ -63,6 +71,12 @@ func loadedTUIModel(t *testing.T, count int, text string) *tuiModel {
 	}
 
 	m, _ := newTUITestModel(t, vault)
+	return m
+}
+
+// loadTUIPanes runs m's Init loads and checks that each pane got count items.
+func loadTUIPanes(t *testing.T, m *tuiModel, count int) *tuiModel {
+	t.Helper()
 	for _, msg := range drainTUICmd(m.Init()) {
 		m = applyTUIMsg(t, m, msg)
 	}
@@ -289,6 +303,67 @@ func TestTUIView_ReturnsAfterShrinking(t *testing.T) {
 			}
 			check(t, m)
 		})
+	}
+}
+
+// TestTUIView_ReturnsForEveryCount covers a list that exactly fills its pane:
+// one row fewer splits it into two pages, and it must become one page again.
+// The size comes before the items, as in the real program.
+func TestTUIView_ReturnsForEveryCount(t *testing.T) {
+	// The most entries the log pane shows without a second page.
+	fullLog := map[tea.WindowSizeMsg]int{
+		{Width: 80, Height: 24}:  4,
+		{Width: 100, Height: 30}: 7,
+		{Width: 120, Height: 40}: 12,
+	}
+	// Each variant leaves the focus on the agenda, where d opens a prompt.
+	variants := []struct {
+		name string
+		keys []string
+	}{
+		{"as loaded", nil},
+		{"last log entry selected", []string{"tab", "tab", "G", "tab", "tab"}},
+		{"last note selected", []string{"tab", "tab", "tab", "G", "tab"}},
+		{"log help open", []string{"tab", "tab", "?", "tab", "tab"}},
+	}
+	for count := 1; count <= 16; count++ {
+		for size, full := range fullLog {
+			t.Run(fmt.Sprintf("%d items, %dx%d", count, size.Width, size.Height), func(t *testing.T) {
+				unloaded := unloadedTUIModel(t, count, "item")
+				for _, v := range variants {
+					t.Run(v.name, func(t *testing.T) {
+						m := newTUIModel(unloaded.ix, unloaded.cfg)
+						m = loadTUIPanes(t, applyTUIMsg(t, m, size), count)
+						if v.keys == nil && count <= full {
+							last := "📝: 00 item" // newest first
+							if !strings.Contains(m.View(), last) {
+								t.Errorf("%q is not on screen, but the log pane has room for %d entries:\n%s", last, full, m.View())
+							}
+						}
+						m = pressTUIKeys(t, m, v.keys...)
+						checkTUIView(t, m, size)
+						before := m.View()
+
+						m = pressTUIKeys(t, m, "d")
+						if m.inputMode != inputModeSubFlow {
+							t.Fatalf("precondition: d did not open the date prompt")
+						}
+						checkTUIView(t, m, size)
+						m = pressTUIKeys(t, m, "esc")
+						if after := m.View(); after != before {
+							t.Errorf("view differs after a prompt opened and closed\nbefore:\n%s\nafter:\n%s", before, after)
+						}
+
+						for _, s := range []tea.WindowSizeMsg{{Width: 60, Height: 20}, {Width: 30, Height: 10}, size} {
+							m = applyTUIMsg(t, m, s)
+						}
+						if after := m.View(); after != before {
+							t.Errorf("view differs after shrinking and growing back\nbefore:\n%s\nafter:\n%s", before, after)
+						}
+					})
+				}
+			})
+		}
 	}
 }
 

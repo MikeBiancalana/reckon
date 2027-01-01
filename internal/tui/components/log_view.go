@@ -156,11 +156,22 @@ func (lv *LogView) View() string {
 	return lv.list.View()
 }
 
-// SetSize sets the size of the list
+// unpagedHeight is a list height that no day's log entries fill.
+const unpagedHeight = 1 << 20
+
+// SetSize sets the size of the list. What the view then shows depends only on
+// the size, the entries, the cursor and the key help, not on earlier sizes.
 func (lv *LogView) SetSize(width, height int) {
 	lv.width = width
-	lv.list.SetSize(width, height)
 	lv.list.SetDelegate(LogDelegate{width: lv.width})
+
+	// The list decides whether to keep rows for the page dots, and which keys
+	// its help names, from the number of pages it had before the call. So start
+	// from one page. If the entries do not fit on it, the first call at the real
+	// height makes more pages, and the second makes room for their dots and help.
+	lv.list.SetSize(width, unpagedHeight)
+	lv.list.SetSize(width, height)
+	lv.list.SetSize(width, height)
 }
 
 // SetFocused sets whether this component is focused
