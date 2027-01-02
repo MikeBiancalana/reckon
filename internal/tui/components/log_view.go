@@ -112,6 +112,7 @@ type LogView struct {
 	logEntries []LogEntryRow // keep track of original log entries for state management
 	focused    bool
 	width      int
+	height     int
 }
 
 func NewLogView(logEntries []LogEntryRow) *LogView {
@@ -123,8 +124,12 @@ func NewLogView(logEntries []LogEntryRow) *LogView {
 	l.SetShowStatusBar(false)
 	l.SetFilteringEnabled(false)
 	l.Styles.Title = logStyle
-	// The list sizes its key help without counting this indent.
-	l.Styles.HelpStyle = l.Styles.HelpStyle.PaddingLeft(0)
+	// The list lays its full help out in columns, and drops or cuts what does
+	// not fit a narrow or short pane, so LogView draws the help itself.
+	l.SetShowHelp(false)
+	// Short enough for both to share a row of the help in a narrow pane.
+	l.KeyMap.GoToStart.SetHelp("g/home", "first")
+	l.KeyMap.GoToEnd.SetHelp("G/end", "last")
 
 	return &LogView{
 		list:       l,
@@ -145,33 +150,103 @@ func (lv *LogView) Update(msg tea.Msg) (*LogView, tea.Cmd) {
 
 	var cmd tea.Cmd
 	lv.list, cmd = lv.list.Update(msg)
+	// The key may have opened or closed the help.
+	lv.SetSize(lv.width, lv.height)
 	return lv, cmd
 }
 
-// View renders the log view
+// View renders the entries, with the key help at the bottom.
 func (lv *LogView) View() string {
+	help := lv.helpRows()
+	body := lv.list.View()
 	if len(lv.list.Items()) == 0 {
-		return lipgloss.NewStyle().Width(lv.width).Render("Log Entries\n\nNo log entries yet - press n to add one")
+		body = lipgloss.NewStyle().Width(lv.width).Render("Log Entries\n\nNo log entries yet - press n to add one")
 	}
-	return lv.list.View()
+	body = lipgloss.NewStyle().Height(lv.height - len(help)).Render(body)
+	return body + "\n" + strings.Join(help, "\n")
+}
+
+// helpRows renders the short or full key help, whichever is open, as rows no
+// wider than the view. Every key that is enabled is on one of them.
+func (lv *LogView) helpRows() []string {
+	bindings := lv.list.ShortHelp()
+	if lv.list.Help.ShowAll {
+		bindings = nil
+		for _, group := range lv.list.FullHelp() {
+			bindings = append(bindings, group...)
+		}
+	}
+
+	styles := lv.list.Help.Styles
+	separator := styles.ShortSeparator.Render(lv.list.Help.ShortSeparator)
+	var rows []string
+	row := ""
+	for _, b := range bindings {
+		if !b.Enabled() {
+			continue
+		}
+		item := styles.ShortKey.Render(b.Help().Key) + " " + styles.ShortDesc.Render(b.Help().Desc)
+		switch {
+		case row == "":
+			row = item
+		case lipgloss.Width(row+separator+item) <= lv.width:
+			row += separator + item
+		default:
+			rows = append(rows, row)
+			row = item
+		}
+	}
+	return append(rows, row)
 }
 
 // unpagedHeight is a list height that no day's log entries fill.
 const unpagedHeight = 1 << 20
 
-// SetSize sets the size of the list. What the view then shows depends only on
+// titledListRows is the fewest rows the list needs for its title, one entry and
+// the page dots.
+const titledListRows = 5
+
+// SetSize sets the size of the view. What the view then shows depends only on
 // the size, the entries, the cursor and the key help, not on earlier sizes.
 func (lv *LogView) SetSize(width, height int) {
-	lv.width = width
+	lv.width, lv.height = width, height
 	lv.list.SetDelegate(LogDelegate{width: lv.width})
 
-	// The list decides whether to keep rows for the page dots, and which keys
-	// its help names, from the number of pages it had before the call. So start
-	// from one page. If the entries do not fit on it, the first call at the real
-	// height makes more pages, and the second makes room for their dots and help.
-	lv.list.SetSize(width, unpagedHeight)
-	lv.list.SetSize(width, height)
-	lv.list.SetSize(width, height)
+	// The paging keys are enabled, and so listed, only once there is a second
+	// page. Their rows then take more room from the list.
+	lv.sizeList(unpagedHeight)
+	help := len(lv.helpRows())
+	lv.fitList(help)
+	if paged := len(lv.helpRows()); paged > help {
+		lv.fitList(paged)
+	}
+}
+
+// fitList gives the list the rows that helpRows rows of help leave. A list too
+// short for its title and page dots shows entries only.
+func (lv *LogView) fitList(helpRows int) {
+	rows := lv.height - helpRows
+	titled := rows >= titledListRows
+	lv.list.SetShowTitle(titled)
+	lv.list.SetShowPagination(titled)
+	// A blank row separates the entries from the help. It is given up before the
+	// title is.
+	if rows > titledListRows || (!titled && rows > 1) {
+		rows--
+	}
+	lv.sizeList(max(rows, 1))
+}
+
+// sizeList sets the list's height. The list decides whether to keep rows for
+// the page dots from the number of pages it had before the call. So start from
+// one page. If the entries do not fit on it, the first call at the real height
+// makes more pages, and the second makes room for their dots.
+func (lv *LogView) sizeList(height int) {
+	lv.list.SetSize(lv.width, unpagedHeight)
+	if height != unpagedHeight {
+		lv.list.SetSize(lv.width, height)
+		lv.list.SetSize(lv.width, height)
+	}
 }
 
 // SetFocused sets whether this component is focused
@@ -209,7 +284,7 @@ func (lv *LogView) UpdateLogEntries(logEntries []LogEntryRow) {
 		}
 	}
 
-	lv.list.SetDelegate(LogDelegate{width: lv.width})
+	lv.SetSize(lv.width, lv.height)
 }
 
 // SelectedLogEntry returns the currently selected log entry

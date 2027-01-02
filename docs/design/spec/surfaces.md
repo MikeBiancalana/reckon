@@ -13,5 +13,5 @@
 | CLI-8 | A normal run prints no log lines. | built | TestBaseline_SuppressesInitLog |
 | TUI-1 | A TUI is a small interactive view for one verb, and writes through the same code as the plain command. | built | TestMakeMarkDoneFunc_EphemeralPersists |
 | TUI-2 | Everything a TUI draws fits the terminal, at common sizes such as 80x24 and 120x40 and after a resize. | drift: `rk tui`, the `rk todo list` browser and the checklist runner fit, but the prompts of `rk add`, `rk todo add` and `rk note add` ignore the terminal's size, and lose rows and columns in a small one such as 40x8 (untracked) | TestTUIView_FitsTerminal, TestTUIView_FitsAfterResize, TestTUIView_FitsWithPromptOpen, TestTUIView_TooSmall, TestListView_FitsWhileMoving, TestListView_Resize, TestListView_CutsLongLines, TestChecklistRunner_LastFrameFits |
-| TUI-3 | The keys that work right now are visible on screen. | built | — |
+| TUI-3 | The keys that work right now are visible on screen. | drift: in `rk tui` the log and notes panes show their key help uncut, but leave out keys such as `n` and `tab`, and the agenda and todos panes and the note links view show none (untracked) | TestTUIView_LogKeyHelp, TestTUIView_NotesKeyHelp |
 | TUI-4 | Full-screen `rk tui` is on hold in favour of the small ones. | principle | — |
