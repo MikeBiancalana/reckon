@@ -3,11 +3,13 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MikeBiancalana/reckon/internal/config"
 	"github.com/MikeBiancalana/reckon/internal/index"
 	"github.com/MikeBiancalana/reckon/internal/models"
 	"github.com/MikeBiancalana/reckon/internal/tui/components"
+	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -173,7 +175,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // dispatch is the flat msg.(type) dispatcher for every message except a
 // resize: key input (tui_keyboard.go), the 4 panes' async load results,
-// mutation completion, and errors.
+// mutation completion, errors, and what the embedded widgets send themselves.
 func (m *tuiModel) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
@@ -206,6 +208,17 @@ func (m *tuiModel) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notes.picker.Show(notesToRows(msg.notes))
 		return m, nil
 
+	case list.FilterMatchesMsg:
+		// The picker filters in a command. Its answer belongs to the picker
+		// even if the focus has moved on since.
+		return m, m.updateNotePicker(msg)
+
+	case components.NotePickerCancelMsg:
+		// The picker hides itself on Esc, but the pane has nothing to go back
+		// to, so show the whole list again.
+		m.notes.picker.Show(notesToRows(m.notes.notes))
+		return m, nil
+
 	case components.NotePickerSelectMsg:
 		return m, m.selectNoteCmd(msg.NoteSlug)
 
@@ -230,7 +243,35 @@ func (m *tuiModel) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.lastErr = msg.err
 		return m, nil
 	}
-	return m, nil
+	return m, m.updateInputWidget(msg)
+}
+
+// updateInputWidget passes msg to the widget that keys currently go to, if it
+// is a text input. Inputs answer their own commands (paste, cursor blink) with
+// message types this package cannot name.
+func (m *tuiModel) updateInputWidget(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	switch {
+	case m.inputMode == inputModeSubFlow:
+		switch m.subFlow {
+		case subFlowAgendaDefer, subFlowAgendaDeadline:
+			var p components.Prompt[time.Time]
+			p, cmd = m.datePicker.Update(msg)
+			m.datePicker = p.(*components.DatePicker)
+		default:
+			m.textEntry, cmd = m.textEntry.Update(msg)
+		}
+	case m.focus == focusNotes && m.notes.mode == notesShowBrowse:
+		cmd = m.updateNotePicker(msg)
+	}
+	return cmd
+}
+
+// updateNotePicker passes msg to the notes pane's picker.
+func (m *tuiModel) updateNotePicker(msg tea.Msg) tea.Cmd {
+	p, cmd := m.notes.picker.Update(msg)
+	m.notes.picker = p.(*components.NotePicker)
+	return cmd
 }
 
 // View renders the 4 panes with the footer below them. It never returns more

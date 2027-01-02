@@ -190,9 +190,7 @@ func (m *tuiModel) handleNotesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if msg.String() == "n" && !m.notes.picker.IsFiltering() {
 			return m, m.startCreateSubFlow(subFlowNewNote, components.ModeNote)
 		}
-		p, cmd := m.notes.picker.Update(msg)
-		m.notes.picker = p.(*components.NotePicker)
-		return m, cmd
+		return m, m.updateNotePicker(msg)
 	}
 
 	// inspect mode

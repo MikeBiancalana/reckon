@@ -311,7 +311,20 @@ func (np *NotePicker) View() string {
 	}
 
 	if np.embedded {
-		return np.list.View() + "\n" + np.helpView()
+		return np.listView() + "\n" + np.helpView()
 	}
-	return notePickerBoxStyle.Render(np.list.View() + "\n\n" + np.helpView())
+	return notePickerBoxStyle.Render(np.listView() + "\n\n" + np.helpView())
+}
+
+// listView renders the list. While a filter is being typed, the list draws
+// nothing below the input if no note matches, so say that in its place.
+func (np *NotePicker) listView() string {
+	filter := np.list.FilterInput
+	if !np.IsFiltering() || filter.Value() == "" || len(np.list.VisibleItems()) > 0 {
+		return np.list.View()
+	}
+	// The same height as the list, so that nothing below it moves.
+	height := np.list.Height()
+	return lipgloss.NewStyle().Height(height).MaxHeight(height).MaxWidth(np.width).Render(
+		filter.View() + "\nNo matching notes")
 }
