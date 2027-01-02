@@ -124,9 +124,9 @@ type NotePicker struct {
 	width        int
 
 	// embedded is true when the picker is mounted inline as part of a larger
-	// pane region rather than shown as a self-contained modal popup. View()
-	// skips notePickerBoxStyle's own border/padding wrap when true, so the
-	// picker doesn't double up against its host's own frame.
+	// pane region rather than shown as a self-contained prompt. View() then
+	// skips notePickerBoxStyle's own border/padding wrap, so the picker
+	// doesn't double up against its host's frame, and Esc never cancels.
 	embedded bool
 }
 
@@ -220,12 +220,20 @@ func (np *NotePicker) GetSelectedNoteSlug() string {
 	return np.selectedNote.Props["slug"]
 }
 
-// notePickerHelp lists the keys that work while the picker is shown.
-const notePickerHelp = "ENTER: select  ESC: cancel  /: filter"
+// The keys that work while the picker is shown. An embedded picker is a pane,
+// with nothing to cancel back to.
+const (
+	notePickerHelp         = "ENTER: select  ESC: cancel  /: filter"
+	notePickerEmbeddedHelp = "ENTER: select  /: filter  ESC: clear filter"
+)
 
 // helpView renders the key help, wrapped to the picker's width.
 func (np *NotePicker) helpView() string {
-	return notePickerHelpStyle.Width(np.width).Render(notePickerHelp)
+	help := notePickerHelp
+	if np.embedded {
+		help = notePickerEmbeddedHelp
+	}
+	return notePickerHelpStyle.Width(np.width).Render(help)
 }
 
 // SetSize sets the space an embedded picker has for its list and key help
@@ -238,9 +246,9 @@ func (np *NotePicker) SetSize(width, height int) {
 }
 
 // SetEmbedded sets whether the picker is mounted inline within a host pane
-// (true) or rendered as a self-contained modal popup (false, the default).
-// View() skips notePickerBoxStyle's own border/padding wrap when embedded,
-// so the picker doesn't double up against its host's own frame.
+// (true) or is a self-contained prompt (false, the default). An embedded picker
+// draws no frame of its own, and Esc only clears its filter. Call it before
+// SetSize, which measures the key help.
 func (np *NotePicker) SetEmbedded(embedded bool) {
 	np.embedded = embedded
 }
@@ -268,6 +276,14 @@ func (np *NotePicker) Update(msg tea.Msg) (Prompt[string], tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.Type {
 		case tea.KeyEsc:
+			if np.embedded {
+				// The list clears its filter on Esc. With no filter it would
+				// quit the program instead, so it must not see the key then.
+				if np.list.FilterState() == list.Unfiltered {
+					return np, nil
+				}
+				break
+			}
 			np.Hide()
 			np.canceled = true
 			return np, func() tea.Msg {

@@ -213,12 +213,6 @@ func (m *tuiModel) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// even if the focus has moved on since.
 		return m, m.updateNotePicker(msg)
 
-	case components.NotePickerCancelMsg:
-		// The picker hides itself on Esc, but the pane has nothing to go back
-		// to, so show the whole list again.
-		m.notes.picker.Show(notesToRows(m.notes.notes))
-		return m, nil
-
 	case components.NotePickerSelectMsg:
 		return m, m.selectNoteCmd(msg.NoteSlug)
 

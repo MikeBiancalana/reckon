@@ -137,6 +137,75 @@ func TestTUINoteFilter(t *testing.T) {
 	})
 }
 
+// Bubble Tea draws, and may deliver the next key, before a command's answer
+// arrives. So these check the view as soon as esc is handled, and again once
+// everything it set off has run.
+func TestTUINoteEscape(t *testing.T) {
+	esc := tea.KeyMsg{Type: tea.KeyEsc}
+	down := tea.KeyMsg{Type: tea.KeyDown}
+	// escape presses esc, calls check on both views, and returns the model.
+	escape := func(t *testing.T, m *tuiModel, check func(t *testing.T)) {
+		t.Helper()
+		_, cmd := m.Update(esc)
+		check(t)
+		for _, msg := range drainTUICmd(cmd) {
+			sendTUI(t, m, msg)
+		}
+		check(t)
+	}
+
+	t.Run("with no filter changes nothing", func(t *testing.T) {
+		m := filterTUIModel(t)
+		sendTUI(t, m, down) // away from where a fresh list would start
+		before := m.View()
+		escape(t, m, func(t *testing.T) {
+			t.Helper()
+			if got := m.View(); got != before {
+				t.Errorf("view changed\nbefore:\n%s\nafter:\n%s", before, got)
+			}
+		})
+		sendTUI(t, m, down)
+		if !strings.Contains(m.View(), "> Gamma") {
+			t.Errorf("down did not move from Beta to Gamma after esc:\n%s", m.View())
+		}
+	})
+
+	for name, apply := range map[string][]tea.Msg{
+		"clears a filter being typed": nil,
+		"clears an applied filter":    {down},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := filterTUIModel(t)
+			sendTUI(t, m, tea.WindowSizeMsg{Width: 100, Height: 50})
+			typeTUI(t, m, "/bet")
+			for _, msg := range apply {
+				sendTUI(t, m, msg)
+			}
+			checkTUINotes(t, m, "Beta")
+			if got, want := m.notes.picker.IsFiltering(), apply == nil; got != want {
+				t.Fatalf("precondition: filter still being typed = %v, want %v", got, want)
+			}
+			escape(t, m, func(t *testing.T) {
+				t.Helper()
+				checkTUINotes(t, m, "Alpha", "Beta", "Gamma")
+				if strings.Contains(m.View(), "Filter:") {
+					t.Errorf("filter input still shown:\n%s", m.View())
+				}
+			})
+		})
+	}
+
+	t.Run("is described as clearing the filter", func(t *testing.T) {
+		m := filterTUIModel(t)
+		// Wide enough for the help to be on one row.
+		sendTUI(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+		view := m.View()
+		if !strings.Contains(view, "ESC: clear filter") || strings.Contains(view, "cancel") {
+			t.Errorf("key help does not say what esc does here:\n%s", view)
+		}
+	})
+}
+
 // A text input answers its own commands with messages too. The cursor's blink
 // is one that can be watched: each one delivered asks for the next.
 func TestTUIInputMessagesReachTheFocusedInput(t *testing.T) {

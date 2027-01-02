@@ -54,3 +54,25 @@ func TestNotePicker_ShowWithIndexRowSelects(t *testing.T) {
 	assert.Equal(t, "oauth-flow-patterns", selectMsg.NoteSlug)
 	assert.Equal(t, "oauth-flow-patterns", np.GetSelectedNoteSlug())
 }
+
+// A picker used as a prompt of its own is cancelled by Esc, also while a filter
+// is being typed.
+func TestNotePicker_EscCancelsPrompt(t *testing.T) {
+	for name, keys := range map[string]string{"no filter": "", "filter being typed": "/se"} {
+		t.Run(name, func(t *testing.T) {
+			np := NewNotePicker("Select a note")
+			np.Show([]IndexRow{{Title: "Second Note", Props: map[string]string{"slug": "second-note"}}})
+			for _, r := range keys {
+				np.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			}
+			assert.Contains(t, np.View(), "ESC: cancel")
+
+			_, cmd := np.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			require.NotNil(t, cmd)
+			assert.IsType(t, NotePickerCancelMsg{}, cmd())
+			_, canceled := np.Done()
+			assert.True(t, canceled)
+			assert.False(t, np.IsVisible())
+		})
+	}
+}
