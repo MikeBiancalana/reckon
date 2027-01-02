@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MikeBiancalana/reckon/internal/models"
 	"github.com/MikeBiancalana/reckon/internal/node"
 	"github.com/MikeBiancalana/reckon/internal/tui/components"
 	tea "github.com/charmbracelet/bubbletea"
@@ -156,6 +157,10 @@ func pressTUIKeys(t *testing.T, m *tuiModel, keys ...string) *tuiModel {
 			msg = tea.KeyMsg{Type: tea.KeyEnter}
 		case "esc":
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		case "down":
+			msg = tea.KeyMsg{Type: tea.KeyDown}
+		case "up":
+			msg = tea.KeyMsg{Type: tea.KeyUp}
 		}
 		next, _ := m.Update(msg) // cursor-blink cmds would sleep, so drop them
 		m = next.(*tuiModel)
@@ -243,6 +248,122 @@ func TestTUIView_FitsWithNoteLinks(t *testing.T) {
 	for _, size := range tuiViewSizes {
 		m = applyTUIMsg(t, m, size)
 		checkTUIView(t, m, size)
+	}
+}
+
+// noteLinkLine is one line of the note links view that the cursor can be on.
+type noteLinkLine struct {
+	text   string // what identifies the line on screen
+	target string // the note Enter opens from it; empty for a line that is no link
+}
+
+// noteLinksFixture returns a load of out outgoing links and back backlinks, and
+// the lines it puts under the cursor, from the first to the last.
+func noteLinksFixture(out, back int) (notesLinksLoadedMsg, []noteLinkLine) {
+	msg := notesLinksLoadedMsg{noteID: "note"}
+	lines := []noteLinkLine{{text: fmt.Sprintf("Outgoing Links (%d)", out)}}
+	for i := 0; i < out; i++ {
+		slug, id := fmt.Sprintf("o-%02d", i), fmt.Sprintf("out-id-%02d", i)
+		msg.outgoing = append(msg.outgoing, components.LinkDisplayItem{
+			NoteLink: models.NoteLink{TargetSlug: slug, TargetNoteID: id}, DisplayText: "t", IsResolved: true})
+		lines = append(lines, noteLinkLine{text: "[[" + slug + "]]", target: id})
+	}
+	if out == 0 {
+		lines = append(lines, noteLinkLine{text: "No outgoing links"})
+	}
+	lines = append(lines, noteLinkLine{text: fmt.Sprintf("Backlinks (%d)", back)})
+	for i := 0; i < back; i++ {
+		slug, id := fmt.Sprintf("b-%02d", i), fmt.Sprintf("back-id-%02d", i)
+		msg.backlinks = append(msg.backlinks, components.LinkDisplayItem{
+			NoteLink:    models.NoteLink{SourceNoteID: id, SourceNote: &models.Note{ID: id, Slug: slug}},
+			DisplayText: "t", IsResolved: true})
+		lines = append(lines, noteLinkLine{text: "[[" + slug + "]]", target: id})
+	}
+	if back == 0 {
+		lines = append(lines, noteLinkLine{text: "No backlinks"})
+	}
+	return msg, lines
+}
+
+// notesPaneRows returns what each body row of the notes pane shows.
+func notesPaneRows(t *testing.T, view string) []string {
+	t.Helper()
+	var body []string
+	inside := false
+	for _, row := range strings.Split(view, "\n") {
+		cells := strings.Split(row, "│")
+		switch {
+		case len(cells) == 5 && strings.TrimSpace(cells[3]) == "Notes":
+			inside = true
+		case inside && len(cells) == 5:
+			body = append(body, strings.TrimSpace(cells[3]))
+		case inside:
+			return body
+		}
+	}
+	t.Fatalf("no notes pane in view:\n%s", view)
+	return nil
+}
+
+// TestTUIView_SelectedNoteLinkStaysOnScreen walks the cursor down the note
+// links view and back up. The selection is marked by colour alone, so the
+// selected line is found by counting presses, and Enter confirms the count.
+func TestTUIView_SelectedNoteLinkStaysOnScreen(t *testing.T) {
+	loaded := loadedTUIModel(t, 1, "item")
+	loaded = pressTUIKeys(t, loaded, "tab", "tab", "tab")
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 60, Height: 20}, {Width: 120, Height: 40}} {
+		for _, shape := range []struct {
+			name      string
+			out, back int // how many links of each kind, per step of n
+		}{{"outgoing", 1, 0}, {"backlinks", 0, 1}, {"both", 1, 1}} {
+			t.Run(fmt.Sprintf("%s, %dx%d", shape.name, size.Width, size.Height), func(t *testing.T) {
+				m := applyTUIMsg(t, loaded, size)
+				for n := 1; n <= 30; n++ {
+					links, lines := noteLinksFixture(n*shape.out, n*shape.back)
+					m = applyTUIMsg(t, m, links)
+					cursor := 0
+					check := func(after string) {
+						t.Helper()
+						view := m.View()
+						checkTUIView(t, m, size)
+						if !strings.Contains(view, lines[cursor].text) {
+							t.Fatalf("%d links, %s: selected line %d (%q) is not on screen:\n%s",
+								n, after, cursor, lines[cursor].text, view)
+						}
+						rows := notesPaneRows(t, view)
+						for _, line := range lines {
+							if line.target != "" && !strings.Contains(view, line.text) && rows[len(rows)-1] == "" {
+								t.Fatalf("%d links, %s: %s is hidden while the pane has a blank row:\n%s",
+									n, after, line.text, view)
+							}
+						}
+						_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+						got := ""
+						if cmd != nil {
+							got = cmd().(components.LinkSelectedMsg).NoteID
+						}
+						if got != lines[cursor].target {
+							t.Fatalf("%d links, %s: Enter opens %q, want %q", n, after, got, lines[cursor].target)
+						}
+					}
+					check("as loaded")
+					// One press more than there is to go, at each end.
+					for i := 1; i <= len(lines); i++ {
+						m = pressTUIKeys(t, m, "down")
+						cursor = min(i, len(lines)-1)
+						check(fmt.Sprintf("%d down", i))
+					}
+					for i := 1; i <= len(lines); i++ {
+						m = pressTUIKeys(t, m, "up")
+						cursor = max(len(lines)-1-i, 0)
+						check(fmt.Sprintf("%d up", i))
+					}
+					if rows := notesPaneRows(t, m.View()); rows[0] != "Linked Notes" {
+						t.Fatalf("%d links: back at the top, the first row is %q, want the heading", n, rows[0])
+					}
+				}
+			})
+		}
 	}
 }
 

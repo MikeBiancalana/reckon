@@ -28,6 +28,10 @@ var (
 				Italic(true)
 )
 
+// notesHeadingRows is how many rows View draws above the line the cursor
+// counts as 0: "Linked Notes" and the blank row below it.
+const notesHeadingRows = 2
+
 // LinkDisplayItem represents a link for display in the notes pane
 type LinkDisplayItem struct {
 	NoteLink    models.NoteLink
@@ -147,9 +151,8 @@ func (np *NotesPane) View() string {
 	if offset := np.visibleOffset(); offset > 0 && offset < len(lines) {
 		lines = lines[offset:]
 	}
-	visibleLines := np.height - 2 // title + padding
-	if visibleLines > 0 && len(lines) > visibleLines {
-		lines = lines[:visibleLines]
+	if np.height > 0 && len(lines) > np.height {
+		lines = lines[:np.height]
 	}
 	return strings.Join(lines, "\n")
 }
@@ -233,7 +236,8 @@ func (np *NotesPane) formatLinkItem(link LinkDisplayItem, isBacklink bool) strin
 	}
 }
 
-// SetSize sets the size of the pane
+// SetSize sets the size of the rows View may fill, without any frame or title
+// drawn around them.
 func (np *NotesPane) SetSize(width, height int) {
 	np.width = width
 	np.height = height
@@ -480,19 +484,24 @@ func (np *NotesPane) visibleOffset() int {
 		return offset
 	}
 
-	visibleLines := np.height - 2 // Account for title and padding
+	// The offset counts drawn lines, and the cursor does not count the heading.
+	line := notesHeadingRows + np.cursor
 
 	// Cursor is below viewport
-	if np.cursor >= offset+visibleLines {
-		offset = np.cursor - visibleLines + 1
+	if line >= offset+np.height {
+		offset = line - np.height + 1
 	}
 
 	// Cursor is above viewport
-	if np.cursor < offset {
-		offset = np.cursor
+	if line < offset {
+		offset = line
 	}
 
-	// Leave no blank rows below the last link while links above are hidden.
-	const headerRows = 2 // "Linked Notes" and the blank row below it
-	return max(0, min(offset, headerRows+np.maxCursor()+1-visibleLines))
+	// On the first line, bring the heading back if both fit.
+	if np.cursor == 0 && line < np.height {
+		offset = 0
+	}
+
+	// Leave no blank rows below the last link while lines above are hidden.
+	return max(0, min(offset, notesHeadingRows+np.maxCursor()+1-np.height))
 }

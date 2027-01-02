@@ -1,6 +1,8 @@
 package components
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -894,27 +896,36 @@ func TestNotesPane_ViewportScrolling(t *testing.T) {
 	outgoing := make([]LinkDisplayItem, 50)
 	for i := 0; i < 50; i++ {
 		outgoing[i] = LinkDisplayItem{
-			NoteLink:    models.NoteLink{TargetSlug: "link-" + string(rune(i))},
-			DisplayText: "Link " + string(rune(i)),
+			NoteLink:    models.NoteLink{TargetSlug: fmt.Sprintf("link-%02d", i)},
+			DisplayText: "Link",
 			IsResolved:  true,
 		}
 	}
 
 	np.UpdateLinks("note1", outgoing, []LinkDisplayItem{})
 	np.SetSize(80, 10) // Small height to force scrolling
+	np.SetFocused(true)
 
-	// Navigate to bottom
-	for i := 0; i < 60; i++ {
-		msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")}
-		np, _ = np.Update(msg)
+	press := func(key string, times int) []string {
+		for i := 0; i < times; i++ {
+			np, _ = np.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+		}
+		return strings.Split(np.View(), "\n")
 	}
 
-	view := np.View()
-
-	if view == "" {
-		t.Error("View should render with scrolling")
+	// Cursor 20 is the 20th link. It is the last of the 10 rows.
+	rows := press("j", 20)
+	if len(rows) != 10 || !strings.Contains(rows[9], "link-19") {
+		t.Errorf("after 20 down: want 10 rows ending at link-19, got %q", rows)
 	}
 
-	// Viewport should scroll to show current cursor position
-	// Test will verify scroll offset calculation once implemented
+	// Moving up inside the viewport does not scroll.
+	rows = press("k", 9)
+	if len(rows) != 10 || !strings.Contains(rows[0], "link-10") {
+		t.Errorf("after 9 up: want 10 rows starting at link-10, got %q", rows)
+	}
+	rows = press("k", 1)
+	if !strings.Contains(rows[0], "link-09") {
+		t.Errorf("after 10 up: want link-09 in the first row, got %q", rows)
+	}
 }
