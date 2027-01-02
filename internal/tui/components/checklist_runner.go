@@ -2,7 +2,6 @@ package components
 
 import (
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -34,6 +33,7 @@ type ChecklistRunner struct {
 	completed bool
 	canceled  bool
 	err       error
+	frame     listFrame
 }
 
 // NewChecklistRunner creates a runner with the given header title (the
@@ -76,6 +76,10 @@ func (r *ChecklistRunner) Err() error { return r.err }
 
 // Update handles Bubble Tea messages.
 func (r *ChecklistRunner) Update(msg tea.Msg) (Prompt[[]ChecklistItem], tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		r.frame.resize(size)
+		return r, nil
+	}
 	keyMsg, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return r, nil
@@ -109,11 +113,9 @@ func (r *ChecklistRunner) Update(msg tea.Msg) (Prompt[[]ChecklistItem], tea.Cmd)
 	return r, nil
 }
 
-// View renders the header, one line per item, and a footer that is either
-// the completion banner, an error line, or the help line -- never blank.
-// Lines are collected into a slice and joined with strings.Join rather than
-// concatenated with unconditional "\n" separators, so an absent optional
-// line never leaves a phantom blank row.
+// View renders the header, the page of items that holds the cursor, and a
+// footer that is either the completion banner, an error line, or the help line
+// -- never blank. It fits the last size received.
 func (r *ChecklistRunner) View() string {
 	checked := 0
 	for _, item := range r.items {
@@ -122,34 +124,26 @@ func (r *ChecklistRunner) View() string {
 		}
 	}
 
-	lines := []string{fmt.Sprintf("%s  [%d/%d]", r.title, checked, len(r.items))}
-
-	if len(r.items) == 0 {
-		lines = append(lines, "(no items)")
-	}
-	for i, item := range r.items {
-		prefix := "  "
-		if i == r.cursor {
-			prefix = "> "
-		}
-		mark := " "
-		if item.Checked {
-			mark = "x"
-		}
-		lines = append(lines, fmt.Sprintf("%s[%s] %s", prefix, mark, item.Text))
-	}
-
+	var footer []string
 	switch {
 	case r.completed:
 		// Trailing blank element renders as a trailing newline so
 		// bubbletea's non-alt-screen renderer doesn't erase this final
 		// frame on exit.
-		lines = append(lines, "✓ Complete!", "")
+		footer = []string{"✓ Complete!", ""}
 	case r.err != nil:
-		lines = append(lines, fmt.Sprintf("error: %v", r.err))
+		footer = []string{"error: " + oneLine(r.err.Error())}
 	default:
-		lines = append(lines, "j/k: move  space/enter: toggle  q: quit")
+		footer = []string{r.frame.help("toggle")}
 	}
 
-	return strings.Join(lines, "\n")
+	row := func(i int) string {
+		mark := " "
+		if r.items[i].Checked {
+			mark = "x"
+		}
+		return fmt.Sprintf("[%s] %s", mark, oneLine(r.items[i].Text))
+	}
+
+	return r.frame.render(fmt.Sprintf("%s  [%d/%d]", oneLine(r.title), checked, len(r.items)), len(r.items), r.cursor, row, footer...)
 }

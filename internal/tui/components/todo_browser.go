@@ -2,7 +2,6 @@ package components
 
 import (
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -36,6 +35,7 @@ type TodoBrowser struct {
 	onMarkDone MarkDoneFunc
 	canceled   bool
 	err        error
+	frame      listFrame
 }
 
 // NewTodoBrowser creates a browser with the given header title. Show primes
@@ -77,6 +77,10 @@ func (r *TodoBrowser) Err() error { return r.err }
 
 // Update handles Bubble Tea messages.
 func (r *TodoBrowser) Update(msg tea.Msg) (Prompt[[]TodoItem], tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		r.frame.resize(size)
+		return r, nil
+	}
 	keyMsg, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return r, nil
@@ -116,38 +120,27 @@ func (r *TodoBrowser) Update(msg tea.Msg) (Prompt[[]TodoItem], tea.Cmd) {
 	return r, nil
 }
 
-// View renders the header, one line per item, and a footer that is either an
-// error line or the help line -- never blank. Lines are collected into a
-// slice and joined with strings.Join rather than concatenated with
-// unconditional "\n" separators, so an absent optional line never leaves a
-// phantom blank row.
+// View renders the header, the page of items that holds the cursor, and a
+// footer that is either an error line or the help line -- never blank. It fits
+// the last size received.
 func (r *TodoBrowser) View() string {
-	lines := []string{fmt.Sprintf("%s  (%d)", r.title, len(r.items))}
-
-	if len(r.items) == 0 {
-		lines = append(lines, "(no items)")
+	footer := r.frame.help("mark done")
+	if r.err != nil {
+		footer = "error: " + oneLine(r.err.Error())
 	}
-	for i, item := range r.items {
-		prefix := "  "
-		if i == r.cursor {
-			prefix = "> "
-		}
+
+	row := func(i int) string {
+		item := r.items[i]
 		mark := " "
 		if item.Done {
 			mark = "x"
 		}
-		title := item.Title
+		title := oneLine(item.Title)
 		if title == "" {
 			title = "(untitled)"
 		}
-		lines = append(lines, fmt.Sprintf("%s[%s] %s", prefix, mark, title))
+		return fmt.Sprintf("[%s] %s", mark, title)
 	}
 
-	if r.err != nil {
-		lines = append(lines, fmt.Sprintf("error: %v", r.err))
-	} else {
-		lines = append(lines, "j/k: move  space/enter: mark done  q: quit")
-	}
-
-	return strings.Join(lines, "\n")
+	return r.frame.render(fmt.Sprintf("%s  (%d)", r.title, len(r.items)), len(r.items), r.cursor, row, footer)
 }

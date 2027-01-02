@@ -280,7 +280,7 @@ func (m *tuiModel) footerView() string {
 		}
 	}
 	if m.lastErr != nil {
-		parts = append(parts, tuiErrStyle.Render(truncateRow("error: "+m.lastErr.Error(), m.width)))
+		parts = append(parts, tuiErrStyle.Render(components.TruncateRow("error: "+m.lastErr.Error(), m.width)))
 	}
 	return strings.Join(parts, "\n")
 }
@@ -443,42 +443,13 @@ func renderPaneBox(title string, focused bool, width, height int, body string) s
 	return style.Width(bodyW + panePadding).Height(contentH).Render(content)
 }
 
-// truncateRow renders text as a single row of at most width cells. Line breaks
-// become spaces, so one item can never take more than the one row its list
-// counted for it.
-func truncateRow(text string, width int) string {
-	text = strings.Join(strings.Fields(text), " ")
-	if width <= 0 {
-		return text
-	}
-	return lipgloss.NewStyle().MaxWidth(width).Render(text)
-}
-
-// visibleRows returns the half-open range of a count-row list to draw in a
-// pane with room for rows of them: the page that holds the selected row.
-func visibleRows(selected, count, rows int) (start, end int) {
-	if rows <= 0 {
-		return 0, 0
-	}
-	start = selected / rows * rows
-	return start, min(start+rows, count)
-}
-
-// rowCursor is the marker in front of a list row.
-func rowCursor(selected bool) string {
-	if selected {
-		return "> "
-	}
-	return "  "
-}
-
 // renderAgendaBody renders the visible page of the agenda pane's rows.
 func renderAgendaBody(p *agendaPane) string {
 	if len(p.items) == 0 {
 		return "today: nothing due"
 	}
 	innerW, innerH := paneContentDims(p.width, p.height)
-	start, end := visibleRows(p.selected, len(p.items), innerH)
+	start, end := components.VisibleRows(p.selected, len(p.items), innerH)
 	var rows []string
 	for i := start; i < end; i++ {
 		it := p.items[i]
@@ -486,9 +457,9 @@ func renderAgendaBody(p *agendaPane) string {
 		if it.ReadOnly {
 			marker = " [read-only]"
 		}
-		cursor := rowCursor(i == p.selected)
+		cursor := components.RowCursor(i == p.selected)
 		line := fmt.Sprintf("[%s]%s %s", it.State, marker, it.Title)
-		rows = append(rows, cursor+truncateRow(line, innerW-len(cursor)))
+		rows = append(rows, cursor+components.TruncateRow(line, innerW-len(cursor)))
 	}
 	return strings.Join(rows, "\n")
 }
@@ -500,15 +471,15 @@ func renderTodosBody(p *todosPane) string {
 		return "todo: no items"
 	}
 	innerW, innerH := paneContentDims(p.width, p.height)
-	start, end := visibleRows(p.selected, len(p.items), innerH)
+	start, end := components.VisibleRows(p.selected, len(p.items), innerH)
 	var rows []string
 	for i := start; i < end; i++ {
 		text := p.items[i].Title
 		if text == "" {
 			text = p.items[i].Body
 		}
-		cursor := rowCursor(i == p.selected)
-		rows = append(rows, cursor+truncateRow(text, innerW-len(cursor)))
+		cursor := components.RowCursor(i == p.selected)
+		rows = append(rows, cursor+components.TruncateRow(text, innerW-len(cursor)))
 	}
 	return strings.Join(rows, "\n")
 }
