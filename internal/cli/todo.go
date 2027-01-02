@@ -150,8 +150,8 @@ var todoEditCmd = &cobra.Command{
 func init() {
 	af := todoAddCmd.Flags()
 	af.BoolVar(&todoEphemeralFlag, "ephemeral", false, "Create an ephemeral inbox item instead of a durable todo")
-	af.StringVar(&todoScheduledFlag, "scheduled", "", "Scheduled date (durable only)")
-	af.StringVar(&todoDeadlineFlag, "deadline", "", "Deadline date (durable only)")
+	af.StringVar(&todoScheduledFlag, "scheduled", "", "Scheduled date: "+scheduledForms+" (durable only)")
+	af.StringVar(&todoDeadlineFlag, "deadline", "", "Deadline date: "+deadlineForms+" (durable only)")
 	af.StringVar(&todoDependsFlag, "depends", "", "ULID/alias this todo depends on (durable only)")
 	af.StringVar(&todoRepeatFlag, "repeat", "", "Org-style repeater cookie (+Nd, ++Nd, .+Nd; durable only, requires --scheduled)")
 	af.StringVar(&todoAuthorFlag, "author", "", "Author to record (default: $RECKON_AUTHOR, $USER, or \"local\")")
@@ -175,8 +175,8 @@ func init() {
 	deletef.Bool("ephemeral", false, "Target the ephemeral inbox: <ref> is a 1-based checkbox ordinal")
 
 	ef := todoEditCmd.Flags()
-	ef.StringVar(&todoDeadlineFlag, "deadline", "", "Set the deadline (YYYY-MM-DD)")
-	ef.StringVar(&todoScheduledFlag, "scheduled", "", "Set the scheduled date (YYYY-MM-DD, tomorrow, or next-week)")
+	ef.StringVar(&todoDeadlineFlag, "deadline", "", "Set the deadline: "+deadlineForms)
+	ef.StringVar(&todoScheduledFlag, "scheduled", "", "Set the scheduled date: "+scheduledForms)
 	ef.StringVar(&todoPriorityFlag, "priority", "", "Set the priority (A, B, or C)")
 	ef.StringVar(&todoDependsFlag, "depends", "", "Set the ULID/alias this todo depends on (replaces all existing depends-on targets)")
 	ef.BoolVar(&todoNoDeadlineFlag, "no-deadline", false, "Remove the deadline")
@@ -353,6 +353,22 @@ func runTodoAddE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("todo add: --ephemeral does not support -m/--edit/stdin '-' (ephemeral items are single-line)")
 	}
 
+	// Checked before the body is assembled, so a bad date cannot discard text
+	// composed in $EDITOR.
+	for _, f := range []struct {
+		name  string
+		value *string
+	}{{"scheduled", &scheduled}, {"deadline", &deadline}} {
+		if !cmd.Flags().Changed(f.name) {
+			continue
+		}
+		date, err := resolveTodoDate(f.name, *f.value, todoNow())
+		if err != nil {
+			return fmt.Errorf("todo add: --%s: %w", f.name, err)
+		}
+		*f.value = date
+	}
+
 	body, err := assembleBody(cmd, args, todoMessageFlag, todoEditFlag, true)
 	if err != nil {
 		return fmt.Errorf("todo add: %w", err)
@@ -370,9 +386,6 @@ func runTodoAddE(cmd *cobra.Command, args []string) error {
 		}
 		if _, err := parseRepeat(repeat); err != nil {
 			return fmt.Errorf("todo add: %w", err)
-		}
-		if _, err := parseSchedDate(scheduled); err != nil {
-			return fmt.Errorf("todo add: --scheduled: %w", err)
 		}
 	}
 

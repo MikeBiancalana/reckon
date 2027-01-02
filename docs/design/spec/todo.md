@@ -9,7 +9,7 @@ is the body, like a git commit. Ephemeral todos are checkboxes in `todos/inbox.m
 | TODO-2 | Ephemeral todos have no ID, dates or links. They are picked by position in the inbox. | built | TestTodo_EphemeralInboxLifecycle, TestTodoAdd_EphemeralRejectsDateFlags |
 | TODO-3 | `scheduled` is the day you plan to do it. `deadline` is the day it is due. They are never merged. | built | — |
 | TODO-4 | Both are calendar dates with no time zone, read in the user's local day. | drift: "today" and "tomorrow" are worked out in UTC (reckon-utcd) | — |
-| TODO-5 | Every way of scheduling accepts relative days (`tomorrow`, `next-week`) and stores the resulting date. | drift: `rk todo add --scheduled tomorrow` stores the word itself (reckon-qieg) | — |
+| TODO-5 | Every way of scheduling accepts relative days (`tomorrow`, `next-week`) and stores the resulting date. | drift: the `rk tui` date picker and the `rk todo add` form do not accept `next-week` | — |
 | TODO-6 | Buckets such as Today or Someday are views over dates, never stored. | built | — |
 | TODO-7 | `rk todo done` on a one-off todo writes no log entry. The todo's own file already records it, so an entry would duplicate it. | built | TestTodoDone_NonRecurring_NoDidEntry |
 | TODO-8 | Completing a recurring todo logs an entry linked to it with a `did` edge, because its own file keeps no history. | built | TestTodo_RecurrenceAdvancesCursorAndLogsDid, TestTodoDone_Recurring_DidEntryWritten |

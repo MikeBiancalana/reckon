@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -182,6 +183,32 @@ func runTodoEditE(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// The values `todo add` and `todo edit` take for each date flag, as named in
+// their help and errors.
+const (
+	scheduledForms = "YYYY-MM-DD, tomorrow, or next-week"
+	deadlineForms  = "YYYY-MM-DD"
+)
+
+// resolveTodoDate checks the value given for the "scheduled" or "deadline" flag
+// and returns the YYYY-MM-DD date to store. Only scheduled takes shorthands.
+func resolveTodoDate(field, value string, now time.Time) (string, error) {
+	forms := deadlineForms
+	resolve := func() (string, error) {
+		_, err := parseSchedDate(value)
+		return value, err
+	}
+	if field == "scheduled" {
+		forms = scheduledForms
+		resolve = func() (string, error) { return resolveSchedDateArg(value, now) }
+	}
+	date, err := resolve()
+	if err != nil {
+		return "", fmt.Errorf("invalid date %q (want %s)", value, forms)
+	}
+	return date, nil
+}
+
 // validateTodoEditFlags runs every check that needs no I/O and normalizes the
 // date values in place (shorthands resolved, dates re-formatted).
 func validateTodoEditFlags(fields []*todoEditField) error {
@@ -193,19 +220,20 @@ func validateTodoEditFlags(fields []*todoEditField) error {
 			continue
 		}
 		if strings.TrimSpace(f.value) == "" {
-			return fmt.Errorf("todo edit: --%s: empty value (use --no-%s to clear)", f.name, f.name)
+			want := ""
+			switch f.name {
+			case "deadline":
+				want = "want " + deadlineForms + "; "
+			case "scheduled":
+				want = "want " + scheduledForms + "; "
+			}
+			return fmt.Errorf("todo edit: --%s: empty value (%suse --no-%s to clear)", f.name, want, f.name)
 		}
 		switch f.name {
-		case "deadline":
-			d, err := parseSchedDate(f.value)
+		case "deadline", "scheduled":
+			date, err := resolveTodoDate(f.name, f.value, todoNow())
 			if err != nil {
-				return fmt.Errorf("todo edit: --deadline: %w", err)
-			}
-			f.value = d.Format("2006-01-02")
-		case "scheduled":
-			date, err := resolveSchedDateArg(f.value, todoNow())
-			if err != nil {
-				return fmt.Errorf("todo edit: --scheduled: %w", err)
+				return fmt.Errorf("todo edit: --%s: %w", f.name, err)
 			}
 			f.value = date
 		case "priority":
