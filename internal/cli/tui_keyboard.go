@@ -12,22 +12,23 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// handleKey is the keyboard priority-chain dispatcher: terminal-too-small >
-// sub-flow-input-active
-// > focused-pane-normal > global (Tab focus-cycle across the 4 fixed panes,
-// quit). Also hosts the agenda actuator sub-flow state machine: read-only
-// guard first, then no-arg keys (t/x/i/c) dispatch immediately while arg
-// keys (d/D/p) open an input sub-flow before dispatching. The todos/log/notes
-// creation flows (addDurableTodo, appendLogEntry, createNote) reuse the same
-// text-entry sub-flow shape via their own "n" key in each pane's handler
-// below.
+// handleKey is the keyboard priority-chain dispatcher: ctrl+c >
+// terminal-too-small > sub-flow-input-active > focused-pane-normal > global
+// (Tab focus-cycle across the 4 fixed panes, quit). Also hosts the agenda
+// actuator sub-flow state machine: read-only guard first, then no-arg keys
+// (t/x/i/c) dispatch immediately while arg keys (d/D/p) open an input sub-flow
+// before dispatching. The todos/log/notes creation flows (addDurableTodo,
+// appendLogEntry, createNote) reuse the same text-entry sub-flow shape via
+// their own "n" key in each pane's handler below.
 func (m *tuiModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// Ahead of everything else: no state may keep the user from quitting.
+	if msg.Type == tea.KeyCtrlC {
+		return m, tea.Quit
+	}
+
 	// Nothing but the too-small notice is on screen, so no other key may act on
 	// a pane or prompt the user cannot see.
 	if m.tooSmall() {
-		if msg.Type == tea.KeyCtrlC {
-			return m, tea.Quit
-		}
 		return m, nil
 	}
 
@@ -37,12 +38,9 @@ func (m *tuiModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Global keys (no pane currently binds these, so ordering against the
 	// focused-pane handlers below is a non-issue in practice).
-	switch msg.Type {
-	case tea.KeyTab:
+	if msg.Type == tea.KeyTab {
 		m.focus = nextFocus(m.focus)
 		return m, nil
-	case tea.KeyCtrlC:
-		return m, tea.Quit
 	}
 	if msg.String() == "q" {
 		return m, tea.Quit
